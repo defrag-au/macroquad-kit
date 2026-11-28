@@ -27,20 +27,25 @@ mod detail_sheet;
 mod floating_stick;
 mod fonts;
 mod gesture;
+mod indicator;
 mod message;
 mod mint_checkout;
 mod momentum;
+mod note;
 mod order_fulfilment;
 mod pill;
+mod popover;
 mod quantity_stepper;
 mod radar;
 mod route_graph;
 mod scroll;
 mod segmented;
 mod slider;
+mod spider;
 mod spinner;
 mod squad_picker;
 mod surface;
+mod trend_chart;
 mod wallet_connect;
 mod wallet_list;
 mod well;
@@ -105,6 +110,10 @@ pub use floating_stick::{
 };
 pub use fonts::{FontFiles, Fonts, Slot};
 pub use gesture::{Gesture, Gestures, SwipeDir, touch_points};
+pub use indicator::{
+    Disclosure, IndicatorAction, IndicatorFlow, IndicatorMetric, IndicatorTone, IndicatorVm,
+    indicator, indicator_extent, indicator_rects, indicator_width,
+};
 /// How [`Painter::text_in`] and [`Painter::stack_in`] align in their box.
 pub use macroquad_text::Align;
 pub use message::Message;
@@ -112,14 +121,20 @@ pub use mint_checkout::{
     CheckoutAction, CheckoutResponse, CheckoutState, Eligibility, MintCheckoutVm, mint_checkout,
 };
 pub use momentum::Momentum;
+pub use note::{
+    NOTE_ACTION_W, NOTE_GAP, NOTE_R, NoteLine, NoteShadow, note, note_lines, note_rect,
+};
 pub use order_fulfilment::{
     FulfilmentAction, FulfilmentResponse, FulfilmentStatus, FulfilmentTx, OrderFulfilmentVm,
     OrderStatus, order_fulfilment,
 };
 #[allow(deprecated)]
 pub use painter::frame_tap;
-pub use painter::{Hit, Line, Painter, draw_rounded_rect};
+pub use painter::{Face, Hit, Line, Painter, draw_rounded_rect};
 pub use pill::{Pill, PillStyle, pill_row};
+pub use popover::{
+    PopoverAction, PopoverCard, PopoverMetric, PopoverSide, PopoverVm, popover, popover_rect,
+};
 pub use quantity_stepper::{QuantityStepperVm, StepperAction, StepperResponse, quantity_stepper};
 pub use radar::{Blip, RadarVm, behind_sweep, radar, sweep_bearing};
 pub use route_graph::{
@@ -131,10 +146,11 @@ pub use scroll::{
 };
 pub use segmented::{pill_rects, segmented, segmented_pills};
 pub use shape::{
-    Gradient, draw_arc, draw_circle, draw_circle_lines, fill_gradient, fill_rounded,
-    fill_texture_rounded, stroke_rounded,
+    Corners, Gradient, draw_arc, draw_circle, draw_circle_lines, fill_corners, fill_gradient,
+    fill_rounded, fill_texture_rounded, stroke_rounded,
 };
 pub use slider::{AmountSliderVm, SliderStop, amount_slider};
+pub use spider::{SpiderAxis, SpiderVm, smooth_closed, spider_chart, spider_radius};
 pub use spinner::Spinner;
 pub use squad_picker::{
     SquadCandidate, SquadCommit, SquadPickerAction, SquadPickerResponse, SquadPickerVm,
@@ -142,6 +158,11 @@ pub use squad_picker::{
 };
 pub use surface::{SURFACE_R, edge, surface};
 pub use theme::Theme;
+pub use trend_chart::{
+    TrendBand, TrendChartVm, TrendLegend, TrendMark, TrendMetric, TrendRange, TrendReadout,
+    TrendResponse, TrendSeries, TrendShortfall, TrendTick, nearest, nice_ticks, stack_tops,
+    trend_chart, trend_legend_height, trend_range,
+};
 /// The ramp step a VM names. Re-exported because a `CalloutVm` carries one:
 /// a host that depends on this crate alone can name its step without also
 /// depending on `ui-theme`.

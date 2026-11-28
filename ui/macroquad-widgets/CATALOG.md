@@ -8,7 +8,7 @@ Regenerate: `UPDATE_CATALOG=1 cargo test -p macroquad-widgets --test catalog`
 Note: these are MACROQUAD widgets. They cannot use wasm-bindgen, so they do not
 interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime pairs.
 
-39 widgets.
+44 widgets.
 
 | module | what it is |
 |---|---|
@@ -26,12 +26,15 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `fonts` | Host-owned font loading, for the faces [`crate::Painter`] borrows |
 | `holder_board` | `HolderBoard` — holdings ranked, as a holders list shows them: rank, a chip for what is not a person, the amount and the share, with the share as a bar behind the row |
 | `holder_map` | `HolderMap` — holdings by area, grouped by what they are, on a treemap that holds still as shares move |
+| `indicator` | `Indicator` — one figure at a glance, in the colour that says how it stands, that opens the detail behind it when tapped: a chip a phone carries a row of where a desk shows whole panels |
 | `life_strip` | `LifeStrip` — a token's whole life on one axis: a fuzzy price band, how busy each stretch was, the window being replayed as a brush, and the playhead |
 | `message` | `Message` — a whole-body message where a screen has nothing else to show yet: a heading, a sentence or two of why, and at most one thing to do about it |
 | `mint_checkout` | `MintCheckout` organism — the mint initiator: phase + eligibility, a [`quantity_stepper`], the live total, and the Mint CTA |
 | `momentum` | `Momentum` — inertial scrolling for a list a finger drags: the content follows the finger while it is down, and after a flick it keeps going and slows to a stop, as a phone's own lists do |
+| `note` | `Note` — a small panel floating beside what it is about: a few lines sized to their text, over the anchor and centred on it, under it where there is no room above, and never off the page |
 | `order_fulfilment` | `OrderFulfilment` — the buyer-facing "what's happening to my order" widget |
 | `pill` | `Pill` — a modal's buttons: fully rounded, drawn in the sheet's own fade so they leave with it |
+| `popover` | `Popover` — a card that opens beside what was tapped and holds its detail: an optional title over the host's own content, kept on screen, pointing back at its anchor, and closed by a tap anywhere else |
 | `price_chart` | `PriceChart` — a price over time as a step line, with the volume it traded split into buys and sells at the foot, a mark for each trade while there is room for one, the playhead, and a finger's scrub |
 | `quantity_stepper` | `QuantityStepper` molecule — `[−] [ n ] [+]`, clamped to `[min, max]` |
 | `radar` | `Radar` — a round scope: range rings, a turning sweep, blips that flare as the sweep passes and fade after, and an optional gauge arc around the rim |
@@ -41,6 +44,7 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `segmented` | `Segmented` molecule — a row of mutually exclusive options in one track, the picked one filled |
 | `shape` | Rounded shapes and gradient fills: the surfaces every card, sheet, badge and pill is drawn from |
 | `slider` | `AmountSlider` — pick an amount from a short ladder of snapping stops, for surfaces with no text input |
+| `spider` | `spider_chart` — values on N axes round a centre (a radar or spider chart): web rings, a spoke per axis, and a smooth closed curve through the values, filled faintly, with a dot on each |
 | `spinner` | `Spinner` — work under way, as a ring: a comet chasing itself while how long is unknown, or an arc filling from twelve o'clock when the fraction is known |
 | `split_bar` | `SplitBar` — one horizontal bar split between two amounts, with a label at each end and a marker at the split |
 | `squad_picker` | Squad picker — choose N assets from a roster to deploy on a mission |
@@ -48,6 +52,7 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `surface` | `surface` — the raised panel every card and section of a page sits on: the secondary ground, one corner radius, and the theme's hairline drawn just inside the edge |
 | `token_header` | `TokenHeader` — a token's identity and replay controls on one line: a disc with its picture or its initial, the ticker, the venues it trades on, the mode chip, and the settings / speed / pause buttons |
 | `treemap` | `Treemap` — weights laid out as rectangles whose areas are proportional, by a kept tree of cuts that is built once and only re-weighted, then drawn with labels where they fit |
+| `trend_chart` | `TrendChart` — several series over one shared x axis on one y scale: lines, washed areas, stacked fills and columns, a reference series in ink, the stretch one series falls short of another shaded, x-bands behind, a legend with each series' latest figure, and a crosshair readout of every series at the pointer |
 | `wallet_connect` | `WalletConnect` organism — the buyer-facing wallet selector + connected state, the front door of the mint flow |
 | `wallet_list` | `WalletList` organism — a user's linked wallets, in their own order |
 | `well` | `Well` — facts in a panel of their own: a recessed, bordered plate with a row per fact and a hairline between them |
@@ -62,17 +67,24 @@ end), `stack_in` for a block (a title over its subtitle). Generated from `painte
 | method | what it does |
 |---|---|
 | `Painter::mono` | Draw fixed-width data (a tx hash, an amount) in the monospace font |
+| `Painter::body` | Draw secondary copy (a caption, a subtitle, a sentence of prose) in the body face, on the baseline `y` |
+| `Painter::cap_height_as` | Height of a capital above the baseline in `face` |
 | `Painter::top_baseline` | Baseline for text whose visual top sits at `top` — for top-anchored (box) layouts |
 | `Painter::text_top` | Draw proportional text with its top at `top` (left-aligned at `x`) |
+| `Painter::body_top` | Body text with its top at `top` (left-aligned at `x`): the body twin of [`Painter::text_top`], on the same line box |
 | `Painter::centre_baseline` | Baseline `y` that vertically centres text (at `size`) within a band of `height` starting at `top` — **independent of the string's own glyphs** |
 | `Painter::cap_height` | Height of a capital above the baseline in the proportional face |
 | `Painter::cap_height_mono` | Height of a capital above the baseline in the monospace face |
+| `Painter::cap_height_body` | Height of a capital above the baseline in the body face |
 | `Painter::mid_baseline` | Baseline that puts the middle of the capitals on `mid` |
 | `Painter::text_mid` | Proportional text whose capitals are centred on `mid`: a row's midline, an icon's centre |
 | `Painter::mono_mid` | Monospace text whose capitals are centred on `mid` |
+| `Painter::body_mid` | Body text whose capitals are centred on `mid` |
 | `Painter::mono_top` | Monospace text with the top of its capitals at `top`: the monospace twin of [`Painter::text_top`] |
 | `Painter::text_centred` | Proportional text centred in `rect` both ways, by its capitals: a stamp, a badge, a button's label |
 | `Painter::mono_centred` | Monospace text centred in `rect` both ways, by its capitals |
 | `Painter::text_in` | Proportional text in `rect` with its capitals on the rect's midline, against its start, its centre or its end: a row's label, a figure right against a tile's edge, a chip's word |
 | `Painter::mono_in` | [`Painter::text_in`] in the monospace face |
+| `Painter::body_centred` | Body text centred in `rect` both ways, by its capitals |
+| `Painter::body_in` | [`Painter::text_in`] in the body face: a caption under a figure, a row's secondary line, a sentence in a box |
 | `Painter::stack_in` | Lines centred in `rect` as one block, each against `align`: a title over its subtitle in a list row, a figure over its caption in a tile |

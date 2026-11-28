@@ -31,8 +31,9 @@
 //! ```
 //!
 //! `size` is the font size as a share of the canvas height, `family` is `m`
-//! (monospace) or `p` (proportional), followed by `h` when the run is part of a
-//! press's name, and `clip` is `l,t,r,b` normalised, or `-` for none.
+//! (monospace), `b` (the body face) or `p` (proportional), followed by `h` when
+//! the run is part of a press's name, and `clip` is `l,t,r,b` normalised, or
+//! `-` for none.
 //!
 //! **Presses.** Ahead of the runs, one line for each press a widget offered
 //! ([`press`]) that has text on it, at what shows of it:
@@ -85,11 +86,43 @@ mod imp {
         hidden: bool,
     }
 
+    /// Which of the page's font families a run is drawn in. The sink is
+    /// handed fonts, not names, so it tells them apart by their glyph widths.
+    #[derive(Clone, Copy, PartialEq)]
+    pub enum Family {
+        /// The app's proportional face, and any font never registered.
+        Proportional,
+        /// Its lighter body cut.
+        Body,
+        Mono,
+    }
+
+    impl Family {
+        /// The name the page registers the face under.
+        fn css(self) -> &'static str {
+            match self {
+                Self::Proportional => "mq-p",
+                Self::Body => "mq-b",
+                Self::Mono => "mq-m",
+            }
+        }
+
+        /// The run record's family field. A page script older than the body
+        /// face reads anything but `m` as proportional.
+        fn code(self) -> char {
+            match self {
+                Self::Proportional => 'p',
+                Self::Body => 'b',
+                Self::Mono => 'm',
+            }
+        }
+    }
+
     /// One run, in canvas fractions, until the frame ships.
     struct Run {
         rect: Rect,
         size: f32,
-        mono: bool,
+        family: Family,
         rgb: [u8; 3],
         alpha: f32,
         clip: Option<Rect>,
@@ -101,16 +134,21 @@ mod imp {
     struct Sink {
         /// Asked of the page once, on first use.
         enabled: Option<bool>,
-        /// The app has handed the page its fonts. An app that never does keeps canvas text,
-        /// whatever the page allows: the browser would otherwise draw it in a fallback face.
+        /// The app has handed the page its proportional face: the opt-in. An app that never
+        /// does keeps canvas text, whatever the page allows: the browser would otherwise
+        /// draw it in a fallback face. Its body and mono faces alone do not opt it in, for
+        /// the same reason: every run in the main face would come out in the fallback.
         registered: bool,
+        /// Faces handed over before the opt-in (or before the page was asked), sent with it.
+        pending: Vec<(Family, Vec<u8>)>,
         runs: Vec<Run>,
         presses: Vec<Press>,
         /// Boxes the page already has a real element over (a field, a page button): no press
         /// button goes there, and their words are left to that element.
         handled: Vec<Rect>,
-        /// The `i`/`M` width pair of each registered monospace font, at 32.
-        mono: Vec<(f32, f32)>,
+        /// The `i`/`M` width pair of each registered monospace or body font,
+        /// at 32, and the family it is.
+        faces: Vec<((f32, f32), Family)>,
     }
 
     thread_local! {
@@ -128,15 +166,25 @@ mod imp {
         })
     }
 
-    pub fn register_font(font: &Font, bytes: &[u8], mono: bool) {
-        if mono {
+    pub fn register_font(font: &Font, bytes: &[u8], family: Family) {
+        if family != Family::Proportional {
             let pair = signature(Some(font));
-            SINK.with_borrow_mut(|s| s.mono.push(pair));
+            SINK.with_borrow_mut(|s| s.faces.push((pair, family)));
         }
-        SINK.with_borrow_mut(|s| s.registered = true);
-        if active() {
-            let family = if mono { "mq-m" } else { "mq-p" };
-            unsafe { mqtext_font(JsObject::string(family), JsObject::buffer(bytes)) };
+        // Held until the proportional face opts the app in, then sent together, so the
+        // order an app registers its faces in does not matter.
+        let ready = SINK.with_borrow_mut(|s| {
+            s.pending.push((family, bytes.to_vec()));
+            if family == Family::Proportional {
+                s.registered = true;
+            }
+            s.registered
+        });
+        if ready && active() {
+            let faces = SINK.with_borrow_mut(|s| std::mem::take(&mut s.pending));
+            for (family, bytes) in faces {
+                unsafe { mqtext_font(JsObject::string(family.css()), JsObject::buffer(&bytes)) };
+            }
         }
     }
 
@@ -196,11 +244,16 @@ mod imp {
         let c = style.color;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         SINK.with_borrow_mut(|s| {
-            let mono = s.mono.contains(&signature(style.font.as_ref()));
+            let drawn = signature(style.font.as_ref());
+            let family = s
+                .faces
+                .iter()
+                .find(|(pair, _)| *pair == drawn)
+                .map_or(Family::Proportional, |(_, family)| *family);
             s.runs.push(Run {
                 rect: rect_to_canvas(p, rect),
                 size: size_n,
-                mono,
+                family,
                 rgb: [byte(c.r), byte(c.g), byte(c.b)],
                 alpha: c.a * alpha,
                 clip,
@@ -329,7 +382,7 @@ mod imp {
                 r.w,
                 r.h,
                 run.size,
-                if run.mono { 'm' } else { 'p' },
+                run.family.code(),
                 // `h`: part of a press's name, so hidden from a screen reader.
                 if *claimed { "h" } else { "" },
                 run.rgb[0],
@@ -368,7 +421,14 @@ mod imp {
         false
     }
 
-    pub fn register_font(_: &Font, _: &[u8], _: bool) {}
+    #[derive(Clone, Copy)]
+    pub enum Family {
+        Proportional,
+        Body,
+        Mono,
+    }
+
+    pub fn register_font(_: &Font, _: &[u8], _: Family) {}
 
     pub fn take(_: &str, _: &TextStyle, _: Rect, _: f32, _: f32, _: &[Rect]) -> bool {
         false
@@ -412,8 +472,31 @@ pub fn active() -> bool {
 /// draws the same face. `mono` marks the monospace one: the sink tells the
 /// two apart by their glyph widths, and the page names them `mq-m` and `mq-p`.
 /// A no-op natively and when the page has not asked for DOM text.
+///
+/// The proportional face (`mono = false`) is the app's opt-in to DOM text:
+/// until it is registered every run stays on the canvas, and a mono or body
+/// face registered first is held and sent with it.
 pub fn register_font(font: &Font, bytes: &[u8], mono: bool) {
-    imp::register_font(font, bytes, mono);
+    let family = match mono {
+        true => imp::Family::Mono,
+        false => imp::Family::Proportional,
+    };
+    imp::register_font(font, bytes, family);
+}
+
+/// Give the page the app's body face — the lighter cut
+/// `macroquad_widgets::Painter::with_body` draws captions and prose in — so
+/// the browser draws those runs in it too, as `mq-b`. Without it they reach
+/// the page as proportional runs and come out in the bold face, at a width
+/// the canvas never measured. A no-op natively and when the page has not
+/// asked for DOM text.
+///
+/// It does not opt the app in on its own: an app with canvas text can name
+/// its body face without the page taking its text over and drawing the
+/// main face in a fallback. [`register_font`] with the proportional face is
+/// the opt-in; this face is sent with it.
+pub fn register_body_font(font: &Font, bytes: &[u8]) {
+    imp::register_font(font, bytes, imp::Family::Body);
 }
 
 /// A surface drawn over everything drawn before it, at `opacity`, over `rect`

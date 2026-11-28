@@ -13,19 +13,27 @@
 mod app_stories;
 mod cart_stories;
 mod chain_fixture;
+mod chart_stories;
 mod gamekit_stories;
+mod indicator_stories;
 mod jobs_stories;
+mod light_stories;
 mod page_stories;
 mod route_stories;
+mod text_stories;
 mod trading_stories;
 mod wallet_modal_stories;
 
 use app_stories::{AppStory, AppView};
 use cart_stories::{CartStory, CartView};
 use chain_fixture::{ChainSim, Scenario};
+use chart_stories::ChartStory;
 use gamekit_stories::{KitStory, KitView};
+use indicator_stories::{IndicatorStory, IndicatorView};
 use jobs_stories::{JobsStory, JobsView};
+use light_stories::LightStory;
 use macroquad::prelude::*;
+use macroquad_app::AppLight;
 use macroquad_gamekit::{harness, wallet_modal::ChainFamily};
 use macroquad_widgets::{
     BlockPulseVm, BlockTrainVm, Button, ButtonVariant, CalloutTone, CalloutVm, CheckoutAction,
@@ -41,6 +49,7 @@ use macroquad_widgets::{
 };
 use page_stories::{PageStory, PageView};
 use route_stories::RouteStory;
+use text_stories::{TextStory, TextView, Width};
 use trading_stories::{TradingStory, TradingView};
 use ui_theme::{TextSize, Token};
 use wallet_modal_stories::{ModalView, Preset, WalletModalStory};
@@ -171,6 +180,14 @@ enum Body {
     Jobs(Box<JobsStory>),
     /// A page piece: the message, the surface, wrapped prose.
     Page(Box<PageStory>),
+    /// The painter's body face, or the floating note.
+    Text(Box<TextStory>),
+    /// The glanceable chip, and the popover that opens beside it.
+    Indicator(Box<IndicatorStory>),
+    /// The general series chart, every mark on one page.
+    Chart(Box<ChartStory>),
+    /// The app shell's light: backdrop, shadow, glow and sheen.
+    Light(Box<LightStory>),
     /// The shape library's own specimen sheet.
     Shapes,
 }
@@ -230,6 +247,10 @@ enum Kind {
     App,
     Jobs,
     Page,
+    Text,
+    Indicator,
+    Chart,
+    Light,
     Shapes,
 }
 
@@ -383,6 +404,10 @@ impl Story {
             Body::App(_) => Kind::App,
             Body::Jobs(_) => Kind::Jobs,
             Body::Page(_) => Kind::Page,
+            Body::Text(_) => Kind::Text,
+            Body::Indicator(_) => Kind::Indicator,
+            Body::Chart(_) => Kind::Chart,
+            Body::Light(_) => Kind::Light,
             Body::Shapes => Kind::Shapes,
         }
     }
@@ -418,6 +443,22 @@ impl Story {
             Kind::Jobs => match &self.body {
                 Body::Jobs(story) => story.canvas(),
                 _ => vec2(420.0, 760.0),
+            },
+            Kind::Text => match &self.body {
+                Body::Text(story) => story.canvas(),
+                _ => vec2(390.0, 844.0),
+            },
+            Kind::Indicator => match &self.body {
+                Body::Indicator(story) => story.canvas(),
+                _ => vec2(390.0, 844.0),
+            },
+            Kind::Chart => match &self.body {
+                Body::Chart(story) => story.canvas(),
+                _ => vec2(390.0, 844.0),
+            },
+            Kind::Light => match &self.body {
+                Body::Light(story) => story.canvas(),
+                _ => vec2(390.0, 844.0),
             },
             // Not in the golden corpus yet; a phone page is the safe default.
             Kind::Chain
@@ -467,6 +508,46 @@ impl Story {
             category: "app shell",
             name,
             body: Body::App(Box::new(AppStory::new(view))),
+        }
+    }
+
+    /// Not in the golden corpus (`tests/visual.rs`): the body face and the
+    /// note are new, and a golden set is four platforms to bless.
+    fn text(name: &'static str, view: TextView, width: Width) -> Self {
+        Self {
+            category: "text",
+            name,
+            body: Body::Text(Box::new(TextStory::new(view, width))),
+        }
+    }
+
+    /// Not in the golden corpus (`tests/visual.rs`): new, and a golden set is
+    /// four platforms to bless.
+    fn indicator(name: &'static str, view: IndicatorView, width: Width) -> Self {
+        Self {
+            category: "indicator",
+            name,
+            body: Body::Indicator(Box::new(IndicatorStory::new(view, width))),
+        }
+    }
+
+    /// Not in the golden corpus (`tests/visual.rs`): new, and a golden set is
+    /// four platforms to bless.
+    fn chart(name: &'static str, width: Width) -> Self {
+        Self {
+            category: "chart",
+            name,
+            body: Body::Chart(Box::new(ChartStory::new(width))),
+        }
+    }
+
+    /// Its own category rather than "app shell", which is pinned by goldens:
+    /// the backdrop is a dithered gradient no two GPUs round alike.
+    fn light(name: &'static str, width: Width) -> Self {
+        Self {
+            category: "app light",
+            name,
+            body: Body::Light(Box::new(LightStory::new(width))),
         }
     }
 
@@ -1156,6 +1237,8 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         Story::app("app · text area", AppView::Notes),
         Story::app("app · text area · desk", AppView::NotesDesk),
         Story::app("app · chips", AppView::Chips),
+        Story::app("app · dropdown", AppView::Dropdown),
+        Story::app("app · command palette", AppView::Palette),
         Story::app("app · toasts", AppView::Toasts),
         Story::app("app · grid", AppView::Grid),
         Story::app("app · list", AppView::List),
@@ -1181,6 +1264,19 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         Story::page("page · holder profile", PageView::HolderProfile),
         Story::page("page · holder one core short", PageView::HolderNearMiss),
         Story::shapes("shapes"),
+        // One story per width, as the shell's are.
+        Story::text("body face · phone", TextView::BodyFace, Width::Phone),
+        Story::text("body face · desk", TextView::BodyFace, Width::Desk),
+        Story::text("note · phone", TextView::Note, Width::Phone),
+        Story::text("note · desk", TextView::Note, Width::Desk),
+        Story::indicator("indicator · phone", IndicatorView::Chips, Width::Phone),
+        Story::indicator("indicator · desk", IndicatorView::Chips, Width::Desk),
+        Story::indicator("popover · phone", IndicatorView::Popover, Width::Phone),
+        Story::indicator("popover · desk", IndicatorView::Popover, Width::Desk),
+        Story::chart("trend chart · phone", Width::Phone),
+        Story::chart("trend chart · desk", Width::Desk),
+        Story::light("light · phone", Width::Phone),
+        Story::light("light · desk", Width::Desk),
     ]);
     stories
 }
@@ -1377,6 +1473,10 @@ struct Storybook {
     /// `--no-chrome`: draw the story alone, without the header and help line.
     /// A golden is the story, not the storybook page that displays it.
     no_chrome: bool,
+    /// The app shell's light, for the stories drawn with it. One for the whole
+    /// storybook and made when first needed: it holds three of macroquad's
+    /// thirty-two pipelines, and a light per story ran the storybook out.
+    light: Option<AppLight>,
 }
 
 impl Storybook {
@@ -1397,6 +1497,7 @@ impl Storybook {
             scroll: Scroll::new(),
             reveal: false,
             no_chrome: false,
+            light: None,
         }
     }
 
@@ -1519,13 +1620,7 @@ impl Storybook {
         self.scroll
             .update(list, &input, Some(max_scroll), get_frame_time());
         // A tap that only caught the coasting list chooses no story.
-        let p = &Painter::new(
-            p.font,
-            p.mono,
-            p.theme,
-            self.scroll.filter_tap(self.gesture.tap),
-        )
-        .at_time(p.time());
+        let p = &p.with_tap(self.scroll.filter_tap(self.gesture.tap));
         let off = list_top - self.scroll.offset();
 
         for (hy, cat) in &headings {
@@ -1649,6 +1744,7 @@ impl Storybook {
                 | Kind::WalletModal
                 | Kind::Cart
                 | Kind::Jobs
+                | Kind::Light
                 | Kind::App => format!(
                     "arrows / click to switch  ·  t = theme: {}  ·  p pause · . step · s slow  ·  {}",
                     p.theme.name,
@@ -1785,6 +1881,28 @@ impl Storybook {
                 if let Body::Page(story) = &mut self.stories[sel].body {
                     let area = Rect::new(x0, y, avail_w, avail_h);
                     story.draw(p, area);
+                }
+            }
+            Kind::Text => {
+                let light = self.light.get_or_insert_with(AppLight::new);
+                if let Body::Text(story) = &mut self.stories[sel].body {
+                    story.draw(p, Rect::new(x0, y, avail_w, avail_h), light);
+                }
+            }
+            Kind::Indicator => {
+                if let Body::Indicator(story) = &mut self.stories[sel].body {
+                    story.draw(p, Rect::new(x0, y, avail_w, avail_h));
+                }
+            }
+            Kind::Chart => {
+                if let Body::Chart(story) = &mut self.stories[sel].body {
+                    story.draw(p, Rect::new(x0, y, avail_w, avail_h));
+                }
+            }
+            Kind::Light => {
+                let light = self.light.get_or_insert_with(AppLight::new);
+                if let Body::Light(story) = &self.stories[sel].body {
+                    story.draw(p, Rect::new(x0, y, avail_w, avail_h), light);
                 }
             }
             Kind::Shapes => draw_shapes(p, Rect::new(x0, y, avail_w, avail_h)),
@@ -2485,6 +2603,10 @@ async fn main() {
     // Proportional sans for chrome, monospace for hashes/data.
     let font = load_ttf_font_from_bytes(include_bytes!("../assets/NotoSans-Bold.ttf")).ok();
     let mono = load_ttf_font_from_bytes(include_bytes!("../assets/JetBrainsMono-Regular.ttf")).ok();
+    // The regular cut, for `Painter::body`. No widget draws in it by default,
+    // so only the stories that ask for it ("text", "app light") show it.
+    let body =
+        load_ttf_font_from_bytes(include_bytes!("../assets/NotoSans-Regular-latin.ttf")).ok();
     let mut book = Storybook::new();
     book.no_chrome = args.no_chrome;
     if args.shot.is_some() {
@@ -2536,8 +2658,9 @@ async fn main() {
         // repeatable, which only holds if `Painter::time` is the story's clock
         // rather than the wall's.
         book.dt = book.clock.tick(get_frame_time());
-        let p =
-            Painter::new(font.as_ref(), mono.as_ref(), theme, gesture.tap).at_time(book.clock.t);
+        let p = Painter::new(font.as_ref(), mono.as_ref(), theme, gesture.tap)
+            .with_body(body.as_ref())
+            .at_time(book.clock.t);
         book.pending_swipe = gesture.swipe;
         book.gesture = gesture;
 

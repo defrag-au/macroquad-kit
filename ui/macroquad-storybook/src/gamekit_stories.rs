@@ -536,6 +536,7 @@ impl KitStory {
                 Finish {
                     grey: 1.0,
                     dim: 0.85,
+                    blur: 0.0,
                 },
                 WHITE,
             ),
@@ -554,6 +555,7 @@ impl KitStory {
                 Finish {
                     grey: 0.0,
                     dim: 0.7,
+                    blur: 0.0,
                 },
                 WHITE,
             ),

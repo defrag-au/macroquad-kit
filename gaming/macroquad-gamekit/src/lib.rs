@@ -129,7 +129,8 @@ pub use pointer::{HoverGrace, Pointer, PointerConfig, PointerEvent, Swipe, Swipe
 pub use preload::Preloader;
 pub use sequence::{Sequencer, stagger};
 pub use shape::{
-    Finish, RoundedArt, cover_source, fill_rounded, fill_texture_rounded, stroke_rounded,
+    Corners, Finish, RoundedArt, cover_source, fill_corners, fill_rounded, fill_texture_rounded,
+    stroke_rounded,
 };
 pub use sprite::{Pose, Sprite, draw_order, topmost};
 pub use sprite_file::{SpriteFile, SpriteFileError};

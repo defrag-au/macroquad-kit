@@ -19,6 +19,111 @@ pub fn fill_rounded(rect: Rect, radius: f32, color: Color) {
     crate::draw_rounded_rect(rect.x, rect.y, rect.w, rect.h, radius, color);
 }
 
+/// A radius for each corner of a rectangle. Art alone is rounded all round;
+/// art at the top of a card meets the caption under it, so only its top
+/// corners follow the card's ([`Corners::top`]).
+///
+/// A bare `f32` converts to the same radius at every corner, so a call that
+/// takes `impl Into<Corners>` reads as it did when it took a radius.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corners {
+    pub top_left: f32,
+    pub top_right: f32,
+    pub bottom_right: f32,
+    pub bottom_left: f32,
+}
+
+impl Corners {
+    /// `radius` at every corner.
+    pub const fn all(radius: f32) -> Self {
+        Self {
+            top_left: radius,
+            top_right: radius,
+            bottom_right: radius,
+            bottom_left: radius,
+        }
+    }
+
+    /// `radius` at the top corners, square at the bottom: the art at the
+    /// head of a card.
+    pub const fn top(radius: f32) -> Self {
+        Self {
+            top_left: radius,
+            top_right: radius,
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+        }
+    }
+
+    /// The largest of the four.
+    pub fn max(&self) -> f32 {
+        self.top_left
+            .max(self.top_right)
+            .max(self.bottom_right)
+            .max(self.bottom_left)
+    }
+
+    /// Every radius no more than half of `size`'s shorter side.
+    pub fn clamped(self, size: Vec2) -> Self {
+        let cap = size.x.min(size.y) / 2.0;
+        Self {
+            top_left: self.top_left.clamp(0.0, cap),
+            top_right: self.top_right.clamp(0.0, cap),
+            bottom_right: self.bottom_right.clamp(0.0, cap),
+            bottom_left: self.bottom_left.clamp(0.0, cap),
+        }
+    }
+
+    /// Top and bottom swapped: for a picture whose rows run bottom-up.
+    pub fn flipped(self) -> Self {
+        Self {
+            top_left: self.bottom_left,
+            top_right: self.bottom_right,
+            bottom_right: self.top_right,
+            bottom_left: self.top_left,
+        }
+    }
+
+    /// As a shader takes them: top-left, top-right, bottom-right, bottom-left.
+    pub fn to_vec4(self) -> Vec4 {
+        vec4(
+            self.top_left,
+            self.top_right,
+            self.bottom_right,
+            self.bottom_left,
+        )
+    }
+}
+
+impl From<f32> for Corners {
+    fn from(radius: f32) -> Self {
+        Self::all(radius)
+    }
+}
+
+/// Fill a rectangle rounded by `corners`. Rounded at the largest radius, with
+/// every square corner (radius 0) filled back in; corners that differ only in
+/// how round they are all take the largest.
+pub fn fill_corners(rect: Rect, corners: impl Into<Corners>, color: Color) {
+    let c: Corners = corners.into();
+    let r = c.clamped(rect.size()).max();
+    fill_rounded(rect, r, color);
+    if r <= 0.0 {
+        return;
+    }
+    let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right() - r, rect.bottom() - r);
+    for (radius, x, y) in [
+        (c.top_left, x0, y0),
+        (c.top_right, x1, y0),
+        (c.bottom_right, x1, y1),
+        (c.bottom_left, x0, y1),
+    ] {
+        if radius <= 0.0 {
+            draw_rectangle(x, y, r, r, color);
+        }
+    }
+}
+
 /// Outline a rounded rectangle, the line centred on the edge.
 pub fn stroke_rounded(rect: Rect, radius: f32, thickness: f32, color: Color) {
     if crate::sdf::stroke(rect, radius, thickness, color) {

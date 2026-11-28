@@ -50,9 +50,15 @@ Rules:
    it's actually reused. Don't spec the API cold.
 3. **One storybook story per widget.** Anything with dynamics gets a `simulate`-style
    story so the live behaviour is captured, not just static fixtures.
-4. **Two fonts.** Proportional (NotoSans-Bold) for chrome, monospace (JetBrains Mono)
-   for hashes / fixed-width data — `p.text` vs `p.mono`. Never mono-everywhere; it
-   reads as a terminal.
+4. **Two fonts, and a third a host may add.** Proportional (NotoSans-Bold) for chrome,
+   monospace (JetBrains Mono) for hashes / fixed-width data — `p.text` vs `p.mono`.
+   Never mono-everywhere; it reads as a terminal. A host that also supplies a regular
+   cut (`Painter::new(..).with_body(Some(&regular))`) gets a **body face** for captions,
+   secondary lines and prose — `p.body`, `p.body_in`, `p.measure_body`, `p.fit_body`,
+   `p.wrap_body`, `Line::body()` — and one that does not gets the proportional face
+   from the same calls, so a widget may ask for it either way. No widget here draws
+   in it by default yet. Measure in the face you draw in: the cuts differ in width,
+   and the mistake is silent.
 5. **A view's measured state is the host's as well.** A treemap's kept cuts, a
    feed's scroll offset, a chart's range and its clock are values the host holds and
    passes in each frame (`TreemapState`, `HolderMapState`, `Gesture`). The widget
@@ -104,7 +110,8 @@ building anything; the list below is only the furniture a host needs around the
 widgets, which the catalogue does not explain.
 
 - `theme` — palette + `with_alpha`.
-- `painter` — `Painter` (dual font + this frame's tap) draw surface + `frame_tap()`.
+- `painter` — `Painter` (the fonts + this frame's tap) draw surface + `frame_tap()`;
+  `Face` names the font a `Line` or a note's line is set in (display, body, mono).
 - `fonts` — the loader for the faces a `Painter` borrows: non-blocking, paths
   relative to the wasm, so a screen appears while the real face is still arriving.
 - `assets` — loading with progress, the way a game boots.

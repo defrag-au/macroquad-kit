@@ -27,8 +27,20 @@ pub(crate) fn raster(size: f32, k: f32) -> (u16, f32) {
 /// includes that scale, so it comes out here: passing `size * pixel_scale`
 /// straight through rasterised every glyph at `dpi` times the size it lands
 /// at, four times the atlas area on a 2x display, and downsampled it.
+///
+/// With [`TextRendering::Crisp`](crate::TextRendering::Crisp) the glyphs are
+/// drawn at the raster's own size instead, one texel to a device pixel: at a
+/// fractional scale (1.5x, 2.625x) stretching a 20-pixel raster to 19.5
+/// resamples every edge soft. The run comes out under half a device pixel
+/// larger or smaller than `size`, and measures the same way, since measuring
+/// at a pixel scale comes through here too.
 pub(crate) fn draw_raster(size: f32, pixel_scale: f32, dpi: f32) -> (u16, f32) {
-    raster(size, pixel_scale.max(0.01) / dpi.max(0.01))
+    let k = pixel_scale.max(0.01) / dpi.max(0.01);
+    let (px, exact) = raster(size, k);
+    match crate::crisp::text_rendering() {
+        crate::TextRendering::Crisp => (px, 1.0 / k),
+        crate::TextRendering::Smooth => (px, exact),
+    }
 }
 
 /// The size macroquad caches a glyph under for a font size it was given: the

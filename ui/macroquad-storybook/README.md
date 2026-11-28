@@ -60,6 +60,12 @@ cargo test -p macroquad-storybook --test visual
 3. every selected story's text report is clean;
 4. every golden belongs to a story that still exists.
 
+`text` (the painter's body face, the floating note) and `app-light` (the
+shell's shader backdrop, shadow, glow and sheen) are not pinned: the first two
+are new, and the backdrop is a dithered gradient no two GPUs round alike.
+Capture them by slug — `text/note-phone`, `app-light/light-desk` — and read
+the report; the light story says in words whether the shaders compiled.
+
 Goldens live at `tests/goldens-<arch>/<slug>/<os>.png` — one set per
 architecture and OS, because Metal and llvmpipe round differently, and llvmpipe
 on arm64 and x86_64 differ too. A platform without its own set fails rather than

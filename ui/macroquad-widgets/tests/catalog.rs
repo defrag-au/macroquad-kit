@@ -111,6 +111,7 @@ fn placement(src: &str) -> Vec<(String, String)> {
     let places = |name: &str| {
         name.starts_with("text")
             || name.starts_with("mono")
+            || name.starts_with("body")
             || name.starts_with("stack")
             || name.ends_with("baseline")
             || name.starts_with("cap_height")

@@ -1,7 +1,8 @@
 //! `Painter` — the thin draw surface widgets render through. Carries the host's
-//! fonts (proportional + mono), the active [`Theme`], and this frame's tap, and
-//! offers the primitives widgets need (text, button, progress, rounded rect,
-//! hit-test). Deliberately tiny — a widget toolkit, not a UI framework.
+//! fonts (proportional + mono, and optionally a lighter body face), the active
+//! [`Theme`], and this frame's tap, and offers the primitives widgets need
+//! (text, button, progress, rounded rect, hit-test). Deliberately tiny — a
+//! widget toolkit, not a UI framework.
 
 use macroquad::prelude::*;
 use macroquad_text::{Align, TextStyle, draw_run, measure_run, report};
@@ -9,11 +10,36 @@ use ui_theme::{TextRole, TextSize};
 
 use crate::theme::{self, Theme};
 
+/// Which of the painter's faces a piece of text is set in.
+///
+/// A choice with three answers, so it is an enum and not a `mono: bool` beside
+/// a `body: bool`: every text call the painter has comes in one of these, and
+/// [`Painter::draw_as`], [`Painter::measure_as`] and their siblings take the
+/// face as a value for code that holds it as data (a [`Line`], a note's line).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Face {
+    /// The proportional face, what [`Painter::text`] draws: headings, labels,
+    /// buttons. Apps load a bold cut here.
+    #[default]
+    Display,
+    /// The body face, what [`Painter::body`] draws: captions, secondary
+    /// lines, prose. A regular cut where the host supplied one
+    /// ([`Painter::with_body`]); the display face otherwise.
+    Body,
+    /// The monospace face, what [`Painter::mono`] draws: hashes and
+    /// fixed-width data.
+    Mono,
+}
+
 pub struct Painter<'a> {
     /// Proportional font — UI chrome (headings, labels, buttons).
     pub font: Option<&'a Font>,
     /// Monospace font — hashes / fixed-width data, so columns of hex align.
     pub mono: Option<&'a Font>,
+    /// Body font — captions, secondary lines and prose, in a lighter cut than
+    /// [`Painter::font`]. `None` (the default) draws them in `font`, so a host
+    /// that supplies none looks exactly as it did; see [`Painter::with_body`].
+    pub body: Option<&'a Font>,
     /// Active palette — widgets read `p.theme.*`; swap to re-skin everything.
     pub theme: Theme,
     /// Where the user tapped/clicked this frame, if anywhere (see [`frame_tap`]).
@@ -50,11 +76,43 @@ impl<'a> Painter<'a> {
         Self {
             font,
             mono,
+            body: None,
             theme,
             tap,
             px,
             now: get_time(),
             pressable: true,
+        }
+    }
+
+    /// Give the painter a body face: a regular-weight cut of the proportional
+    /// family, for the captions, secondary lines and prose that
+    /// [`Painter::body`] and its siblings draw.
+    ///
+    /// Apps load a bold cut into [`Painter::font`], which is right for a
+    /// heading and a button and heavy for a 12 pt caption. With no body face
+    /// (`None`, or never calling this) the body calls draw in `font`, so a
+    /// widget can ask for the body face without knowing whether its host has
+    /// one, and a face still in flight costs nothing but its weight.
+    pub fn with_body(mut self, body: Option<&'a Font>) -> Self {
+        self.body = body;
+        self
+    }
+
+    /// The same painter — its fonts, theme, pixel scale and clock — with `tap`
+    /// as this frame's tap: for a list whose scroll decides whether the tap
+    /// was a press at all. Rebuilding one with [`Painter::new`] drops the body
+    /// face and the pixel scale.
+    pub fn with_tap(&self, tap: Option<Vec2>) -> Painter<'a> {
+        Painter {
+            font: self.font,
+            mono: self.mono,
+            body: self.body,
+            theme: self.theme,
+            tap,
+            px: self.px,
+            now: self.now,
+            pressable: self.pressable,
         }
     }
 
@@ -96,6 +154,7 @@ impl<'a> Painter<'a> {
         Painter {
             font: self.font,
             mono: self.mono,
+            body: self.body,
             theme: self.theme,
             tap: None,
             px: self.px,
@@ -138,6 +197,59 @@ impl<'a> Painter<'a> {
         self.draw_in(self.mono, s, x, y, size, color);
     }
 
+    /// Draw secondary copy (a caption, a subtitle, a sentence of prose) in the
+    /// body face, on the baseline `y`.
+    ///
+    /// The lighter cut where the host supplied one ([`Painter::with_body`]),
+    /// the proportional face otherwise. Measure it with
+    /// [`Painter::measure_body`]: the two cuts have different widths.
+    pub fn body(&self, s: &str, x: f32, y: f32, size: f32, color: Color) {
+        self.draw_in(self.face_font(Face::Body), s, x, y, size, color);
+    }
+
+    /// The font behind `face`: the body face falls back to the proportional
+    /// one, so draw and measure agree whether or not a host supplied it.
+    fn face_font(&self, face: Face) -> Option<&'a Font> {
+        match face {
+            Face::Display => self.font,
+            Face::Body => self.body.or(self.font),
+            Face::Mono => self.mono,
+        }
+    }
+
+    // ── By face ─────────────────────────────────────────────────────────────
+    //
+    // The same calls with the face as a value, for code that holds it as data
+    // (a `Line`, a note's line) and would otherwise match on it at every
+    // measure and every draw. Each named method above and below is one of
+    // these with its face fixed.
+
+    /// Draw `s` in `face` on the baseline `y`: [`Painter::text`],
+    /// [`Painter::body`] or [`Painter::mono`], chosen by value.
+    pub fn draw_as(&self, face: Face, s: &str, x: f32, y: f32, size: f32, color: Color) {
+        self.draw_in(self.face_font(face), s, x, y, size, color);
+    }
+
+    /// Measure `s` as [`Painter::draw_as`] draws it in `face`.
+    pub fn measure_as(&self, face: Face, s: &str, size: f32) -> TextDimensions {
+        self.measure_in(self.face_font(face), s, size)
+    }
+
+    /// [`Painter::fit`] in `face`.
+    pub fn fit_as(&self, face: Face, s: &str, size: f32, max_w: f32) -> String {
+        self.fit_in(self.face_font(face), s, size, max_w)
+    }
+
+    /// [`Painter::wrap`] in `face`.
+    pub fn wrap_as(&self, face: Face, s: &str, size: f32, max_w: f32) -> Vec<String> {
+        wrap_words(s, |line| self.measure_as(face, line, size).width <= max_w)
+    }
+
+    /// Height of a capital above the baseline in `face`.
+    pub fn cap_height_as(&self, face: Face, size: f32) -> f32 {
+        self.measure_as(face, "H", size).offset_y
+    }
+
     /// Baseline for text whose visual top sits at `top` — for top-anchored
     /// (box) layouts. Uses the `"Ag"` reference so it's string-independent.
     pub fn top_baseline(&self, top: f32, size: f32) -> f32 {
@@ -147,6 +259,17 @@ impl<'a> Painter<'a> {
     /// Draw proportional text with its top at `top` (left-aligned at `x`).
     pub fn text_top(&self, s: &str, x: f32, top: f32, size: f32, color: Color) {
         self.text(s, x, self.top_baseline(top, size), size, color);
+    }
+
+    /// Body text with its top at `top` (left-aligned at `x`): the body twin of
+    /// [`Painter::text_top`], on the same line box.
+    ///
+    /// Placed as `text_top` places it (by the `"Ag"` line, not by the
+    /// capitals as [`Painter::mono_top`] is), so a caption moved from one to
+    /// the other changes weight and does not move.
+    pub fn body_top(&self, s: &str, x: f32, top: f32, size: f32, color: Color) {
+        let base = top + self.measure_body("Ag", size).offset_y;
+        self.body(s, x, base, size, color);
     }
 
     /// Through `macroquad-text`: drawn at exactly `size` (macroquad alone
@@ -182,6 +305,17 @@ impl<'a> Painter<'a> {
         self.measure_in(self.mono, s, size)
     }
 
+    /// Measure in the BODY face — what [`Painter::body`] draws.
+    ///
+    /// The same trap as [`Painter::measure_mono`], the other way round: a
+    /// regular cut is narrower than the bold one, so body text measured with
+    /// [`Painter::measure`] over-reports. A right-aligned caption then stops
+    /// short of its edge and a fitted one is cut with room to spare, and
+    /// neither is an error. With no body face supplied the two agree.
+    pub fn measure_body(&self, s: &str, size: f32) -> TextDimensions {
+        self.measure_as(Face::Body, s, size)
+    }
+
     /// `s`, cut with an ellipsis to fit `max_w` in the proportional face.
     ///
     /// The one cut every host was writing for itself — seven copies across the
@@ -195,6 +329,11 @@ impl<'a> Painter<'a> {
     /// [`Painter::fit`] in the monospace face.
     pub fn fit_mono(&self, s: &str, size: f32, max_w: f32) -> String {
         self.fit_in(self.mono, s, size, max_w)
+    }
+
+    /// [`Painter::fit`] in the body face.
+    pub fn fit_body(&self, s: &str, size: f32, max_w: f32) -> String {
+        self.fit_as(Face::Body, s, size, max_w)
     }
 
     fn fit_in(&self, font: Option<&Font>, s: &str, size: f32, max_w: f32) -> String {
@@ -226,6 +365,14 @@ impl<'a> Painter<'a> {
     /// word. Draw the lines with [`Painter::text_in`] or [`Painter::stack_in`].
     pub fn wrap(&self, s: &str, size: f32, max_w: f32) -> Vec<String> {
         wrap_words(s, |line| self.measure(line, size).width <= max_w)
+    }
+
+    /// [`Painter::wrap`] in the body face: prose broken for
+    /// [`Painter::body_in`] or a [`Line::body`] stack. A paragraph wrapped
+    /// with `wrap` and drawn in the body face breaks early, by the width the
+    /// bold cut would have needed.
+    pub fn wrap_body(&self, s: &str, size: f32, max_w: f32) -> Vec<String> {
+        self.wrap_as(Face::Body, s, size, max_w)
     }
 
     /// Baseline `y` that vertically centres text (at `size`) within a band of
@@ -272,9 +419,19 @@ impl<'a> Painter<'a> {
         self.measure_mono("H", size).offset_y
     }
 
+    /// Height of a capital above the baseline in the body face.
+    pub fn cap_height_body(&self, size: f32) -> f32 {
+        self.cap_height_as(Face::Body, size)
+    }
+
     /// Baseline that puts the middle of the capitals on `mid`.
     pub fn mid_baseline(&self, mid: f32, size: f32) -> f32 {
         mid + self.cap_height(size) * 0.5
+    }
+
+    /// [`Painter::mid_baseline`] for the body face.
+    pub fn mid_baseline_body(&self, mid: f32, size: f32) -> f32 {
+        mid + self.cap_height_body(size) * 0.5
     }
 
     /// [`Painter::mid_baseline`] for the monospace face.
@@ -292,6 +449,11 @@ impl<'a> Painter<'a> {
     /// Monospace text whose capitals are centred on `mid`.
     pub fn mono_mid(&self, s: &str, x: f32, mid: f32, size: f32, color: Color) {
         self.mono(s, x, self.mid_baseline_mono(mid, size), size, color);
+    }
+
+    /// Body text whose capitals are centred on `mid`.
+    pub fn body_mid(&self, s: &str, x: f32, mid: f32, size: f32, color: Color) {
+        self.body(s, x, self.mid_baseline_body(mid, size), size, color);
     }
 
     /// Monospace text with the top of its capitals at `top`: the monospace
@@ -334,6 +496,18 @@ impl<'a> Painter<'a> {
         self.mono_mid(s, x, rect.y + rect.h * 0.5, size, color);
     }
 
+    /// Body text centred in `rect` both ways, by its capitals.
+    pub fn body_centred(&self, s: &str, rect: Rect, size: f32, color: Color) {
+        self.body_in(s, rect, size, color, Align::Center);
+    }
+
+    /// [`Painter::text_in`] in the body face: a caption under a figure, a
+    /// row's secondary line, a sentence in a box.
+    pub fn body_in(&self, s: &str, rect: Rect, size: f32, color: Color, align: Align) {
+        let x = aligned_x(rect, self.measure_body(s, size).width, align);
+        self.body_mid(s, x, rect.y + rect.h * 0.5, size, color);
+    }
+
     /// Lines centred in `rect` as one block, each against `align`: a title
     /// over its subtitle in a list row, a figure over its caption in a tile.
     ///
@@ -348,23 +522,16 @@ impl<'a> Painter<'a> {
     /// baselines land on the advance (`Message` passes 12 for a 12 pt detail's
     /// 22 pt advance). Nothing here infers leading from `line.size`.
     pub fn stack_in(&self, lines: &[Line<'_>], rect: Rect, align: Align, gap: f32) {
-        let cap = |l: &Line<'_>| match l.mono {
-            true => self.cap_height_mono(l.size),
-            false => self.cap_height(l.size),
-        };
-        let caps: Vec<f32> = lines.iter().map(cap).collect();
+        let caps: Vec<f32> = lines
+            .iter()
+            .map(|l| self.cap_height_as(l.face, l.size))
+            .collect();
         let block = caps.iter().sum::<f32>() + gap * lines.len().saturating_sub(1) as f32;
         let mut top = rect.y + (rect.h - block) * 0.5;
         for (line, cap) in lines.iter().zip(caps) {
-            let w = match line.mono {
-                true => self.measure_mono(line.text, line.size).width,
-                false => self.measure(line.text, line.size).width,
-            };
+            let w = self.measure_as(line.face, line.text, line.size).width;
             let x = aligned_x(rect, w, align);
-            match line.mono {
-                true => self.mono(line.text, x, top + cap, line.size, line.color),
-                false => self.text(line.text, x, top + cap, line.size, line.color),
-            }
+            self.draw_as(line.face, line.text, x, top + cap, line.size, line.color);
             top += cap + gap;
         }
     }
@@ -445,23 +612,47 @@ pub struct Line<'s> {
     pub text: &'s str,
     pub size: f32,
     pub color: Color,
-    /// In the monospace face.
+    /// The face it is set in: the proportional one unless [`Line::body`] or
+    /// [`Line::mono`] said otherwise.
+    pub face: Face,
+    /// Whether [`Line::face`] is the monospace one. What this type carried
+    /// before it had a body face; kept in step by [`Line::in_face`] so a host
+    /// that reads it still builds, and never read by the painter.
+    #[deprecated(note = "two faces became three: read `face` (`Face::Mono`) instead")]
     pub mono: bool,
 }
 
 impl<'s> Line<'s> {
     pub fn new(text: &'s str, size: f32, color: Color) -> Self {
+        #[allow(deprecated)]
         Self {
             text,
             size,
             color,
+            face: Face::Display,
             mono: false,
+        }
+    }
+
+    /// The same line in `face`.
+    pub fn in_face(self, face: Face) -> Self {
+        #[allow(deprecated)]
+        Self {
+            face,
+            mono: face == Face::Mono,
+            ..self
         }
     }
 
     /// The same line in the monospace face.
     pub fn mono(self) -> Self {
-        Self { mono: true, ..self }
+        self.in_face(Face::Mono)
+    }
+
+    /// The same line in the body face: a subtitle under its title, a caption
+    /// under its figure.
+    pub fn body(self) -> Self {
+        self.in_face(Face::Body)
     }
 }
 

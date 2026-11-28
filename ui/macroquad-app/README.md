@@ -114,6 +114,24 @@ preloader covers the settle in these examples, and a client with a slow first
 layout should gate its text. `Painter` resolves sizes through the theme ramp, so
 a point size is never written down.
 
+`AppLight` is the shell's light, for everything a flat fill cannot draw. Make
+one once the window exists and keep it — one for the app, since it holds three
+of macroquad's thirty-two pipelines:
+
+- `backdrop(body, clock, &theme)` first, over `shell_layout`'s body: the
+  theme's ground with two slow pools of its cyan and magenta, faded out along
+  the top and left edges so it meets the app bar and the rail without a seam.
+- `shadow(rect, radius, lift)` and `glow(rect, radius, spread, color)` before
+  the thing they are under; `sheen(rect, radius, phase, strength)` over art,
+  with `AppLight::sweep(clock, period, sweep)` for its phase.
+- `POINTER_W` is the narrowest body on which a card should answer the pointer.
+
+On a backend whose shaders do not compile it draws nothing (`lit()` says so)
+and the app is the flat one it would have been. A floating panel takes the same
+shadow: `macroquad_widgets::note(p, r, &lines, NoteShadow::Cast(&|r, radius|
+light.shadow(r, radius, 10.0)))`. The storybook's "app light" stories show all
+of it at a phone's width and a desk's.
+
 ## Captures
 
 An app uses the gamekit harness flags, not the storybook's:
@@ -162,6 +180,17 @@ The kit ships no font for consumers. The examples use Noto Sans Bold and
 JetBrains Mono (both OFL) from `ui/macroquad-storybook/assets/`; copy the faces
 you want into your crate and load them with `load_font`, so the glyph gate can
 warm them.
+
+A third face is optional: a regular cut for captions and prose, handed to the
+painter with `Painter::new(..).with_body(Some(&regular))` and drawn with
+`p.body`, `p.body_in` and `Line::body()`. `NotoSans-Regular-latin.ttf` in the
+same directory is a 29 KB Latin subset of Noto Sans 2.013 (the unhinted build):
+the Latin characters, punctuation and common symbols, with the minus sign `−`
+U+2212 and `₳` U+20B3 for figures. An app whose page draws its text hands that
+face over too, with `dom::register_body_font`, or its body runs come out bold
+in the browser. Naming the body face does not switch a page to DOM text by
+itself: `dom::register_font` with the proportional face is the opt-in, and a
+body or mono face registered before it is held and sent with it.
 
 The page needs the shell's plugin. `build.rs` can stamp it through the gamekit,
 which does not compile this crate (or its native HTTP stack) for the host:
