@@ -61,6 +61,7 @@ pub(crate) fn paint(
             return;
         }
     }
+    let at = crate::crisp::place(at, k, scale);
     let (font_size, font_scale) = draw_raster(style.size, k, screen_dpi_scale());
     let fade = |c: Color| Color::new(c.r, c.g, c.b, c.a * alpha);
     let params = |color: Color| TextParams {
@@ -70,21 +71,23 @@ pub(crate) fn paint(
         color: fade(color),
         ..Default::default()
     };
-    if let Some(sh) = style.shadow {
-        let off = sh.offset * scale;
-        draw_text_ex(text, at.x + off.x, at.y + off.y, params(sh.color));
-    }
-    if let Some(o) = style.outline {
-        for (dx, dy) in OUTLINE_DIRS {
-            draw_text_ex(
-                text,
-                at.x + dx * o.width * scale,
-                at.y + dy * o.width * scale,
-                params(o.color),
-            );
+    crate::crisp::with_contrast(|| {
+        if let Some(sh) = style.shadow {
+            let off = sh.offset * scale;
+            draw_text_ex(text, at.x + off.x, at.y + off.y, params(sh.color));
         }
-    }
-    draw_text_ex(text, at.x, at.y, params(style.color));
+        if let Some(o) = style.outline {
+            for (dx, dy) in OUTLINE_DIRS {
+                draw_text_ex(
+                    text,
+                    at.x + dx * o.width * scale,
+                    at.y + dy * o.width * scale,
+                    params(o.color),
+                );
+            }
+        }
+        draw_text_ex(text, at.x, at.y, params(style.color));
+    });
     if report::on() {
         // At the draw raster: the box of what was drawn, and no second set of
         // glyphs cached mid-frame to get it.

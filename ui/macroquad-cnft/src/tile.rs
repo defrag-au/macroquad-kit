@@ -17,7 +17,7 @@
 use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
 use macroquad::prelude::*;
 // The exact ring: an explicit import shadows the prelude's thirty-sided one.
-use macroquad_gamekit::{Ease, RoundedArt, fill_rounded};
+use macroquad_gamekit::{Corners, Ease, Finish, RoundedArt, fill_corners};
 use macroquad_widgets::shape::draw_circle_lines;
 
 use crate::art::{ArtLoader, ArtView};
@@ -72,15 +72,18 @@ precision mediump float;
 varying mediump vec2 uv;
 
 uniform vec2 Size;
-uniform float Radius;
+uniform vec4 Radii;
 uniform float Phase;
 uniform vec4 Base;
 uniform vec4 Glint;
 
 void main() {
     vec2 p = uv * Size - Size * 0.5;
-    vec2 q = abs(p) - (Size * 0.5 - vec2(Radius));
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - Radius;
+    float radius = p.x < 0.0
+        ? (p.y < 0.0 ? Radii.x : Radii.w)
+        : (p.y < 0.0 ? Radii.y : Radii.z);
+    vec2 q = abs(p) - (Size * 0.5 - vec2(radius));
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float a = clamp(0.5 - d, 0.0, 1.0);
 
     float span = Size.x + Size.y * 0.5;
@@ -112,7 +115,7 @@ impl ArtTile {
             MaterialParams {
                 uniforms: vec![
                     UniformDesc::new("Size", UniformType::Float2),
-                    UniformDesc::new("Radius", UniformType::Float1),
+                    UniformDesc::new("Radii", UniformType::Float4),
                     UniformDesc::new("Phase", UniformType::Float1),
                     UniformDesc::new("Base", UniformType::Float4),
                     UniformDesc::new("Glint", UniformType::Float4),
@@ -145,7 +148,25 @@ impl ArtTile {
 
     /// Draw `url`'s art filling `dest`, whatever state it is in. Does not
     /// request it: ask the loader for what is on screen first.
-    pub fn draw(&self, art: &mut ArtLoader, url: &str, dest: Rect, radius: f32) {
+    ///
+    /// `radius` is one radius for art standing alone, or [`Corners::top`] for
+    /// art at the head of a card, square where it meets the caption.
+    pub fn draw(&self, art: &mut ArtLoader, url: &str, dest: Rect, radius: impl Into<Corners>) {
+        self.draw_with(art, url, dest, radius, Finish::NONE);
+    }
+
+    /// The same, with the arrived art finished: desaturated or dimmed, as a
+    /// listed or otherwise inactive asset is. The loading and failed states
+    /// are drawn as they always are.
+    pub fn draw_with(
+        &self,
+        art: &mut ArtLoader,
+        url: &str,
+        dest: Rect,
+        radius: impl Into<Corners>,
+        finish: Finish,
+    ) {
+        let radius: Corners = radius.into();
         let now = art.now();
         match art.view(url) {
             ArtView::Loading => self.loading(dest, radius, now),
@@ -160,18 +181,24 @@ impl ArtTile {
                     self.loading(dest, radius, now);
                 }
                 let alpha = Ease::CubicOut.apply(t);
-                self.rounded
-                    .draw(texture, dest, radius, Color::new(1.0, 1.0, 1.0, alpha));
+                self.rounded.draw_with(
+                    texture,
+                    dest,
+                    radius,
+                    Color::new(1.0, 1.0, 1.0, alpha),
+                    finish,
+                );
             }
         }
     }
 
     /// The loading state on its own: for a frame whose art is not even
     /// known yet, such as a tile for a page still on its way.
-    pub fn loading(&self, dest: Rect, radius: f32, now: f32) {
+    pub fn loading(&self, dest: Rect, radius: impl Into<Corners>, now: f32) {
+        let radius: Corners = radius.into();
         let s = &self.style;
         let Some(m) = &self.shimmer else {
-            fill_rounded(dest, radius, s.base);
+            fill_corners(dest, radius, s.base);
             return;
         };
         let phase = if s.period > 0.0 {
@@ -180,7 +207,7 @@ impl ArtTile {
             0.0
         };
         m.set_uniform("Size", dest.size());
-        m.set_uniform("Radius", radius.min(dest.w / 2.0).min(dest.h / 2.0));
+        m.set_uniform("Radii", radius.clamped(dest.size()).to_vec4());
         m.set_uniform("Phase", phase);
         m.set_uniform("Base", s.base.to_vec());
         m.set_uniform("Glint", s.glint.to_vec());
@@ -199,8 +226,8 @@ impl ArtTile {
     }
 
     /// The failed state: still, with a slash, so it does not read as loading.
-    pub fn failed(&self, dest: Rect, radius: f32) {
-        fill_rounded(dest, radius, self.style.base);
+    pub fn failed(&self, dest: Rect, radius: impl Into<Corners>) {
+        fill_corners(dest, radius, self.style.base);
         let c = dest.center();
         let r = dest.w.min(dest.h) * 0.12;
         let w = (r * 0.18).max(1.0);

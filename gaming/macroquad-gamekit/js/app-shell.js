@@ -145,6 +145,23 @@
     let focused = -1;             // the id being edited, or -1
     let wanted = -1;              // a field the app asked to focus, when it is drawn
     let submits = 0;              // submit presses, ever
+    // Keys a list beside the field answers (a command palette's), which the
+    // input would otherwise keep from the canvas: presses ever, each counter
+    // eight bits of `app_input_keys`.
+    const keys = { up: 0, down: 0, escape: 0, palette: 0 };
+
+    // The command palette's chord, ⌘K or Ctrl-K, wherever the focus is (the
+    // canvas or a field), taken before the browser's own use of it (Firefox
+    // searches). Counted here rather than left to the canvas: miniquad's
+    // key map knows the Cmd key only as `OSLeft`/`OSRight`, and browsers now
+    // report it as `MetaLeft`/`MetaRight`, so on a Mac the canvas never sees
+    // it held.
+    document.addEventListener('keydown', function (e) {
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+            keys.palette += 1;
+            e.preventDefault();
+        }
+    }, true);
     const elements = new Map();   // id -> { el, multiline }: each named field's element
     let field = null;             // the element edited last (it keeps its caret after the blur)
     let revealCaret = 0;          // frames to keep a new textarea scrolled to its caret
@@ -212,8 +229,17 @@
                     el.blur();
                 }
             } else if (e.key === 'Escape') {
+                keys.escape += 1;
                 e.preventDefault();
                 el.blur();
+            } else if (!multiline && e.key === 'ArrowUp') {
+                // A single line has nowhere to move the caret up or down to:
+                // the keys are the app's, for a list under the field.
+                keys.up += 1;
+                e.preventDefault();
+            } else if (!multiline && e.key === 'ArrowDown') {
+                keys.down += 1;
+                e.preventDefault();
             }
         });
         el.addEventListener('blur', function () {
@@ -388,6 +414,14 @@
 
     function app_input_submits() {
         return submits;
+    }
+
+    // The field's list keys, packed: up, down, escape and the palette chord,
+    // eight bits each, low to high. Counters wrap; the app reads differences.
+    function app_input_keys() {
+        const k = function (n) { return n & 0xff; };
+        return (k(keys.up) | (k(keys.down) << 8) | (k(keys.escape) << 16)
+            | (k(keys.palette) << 24)) >>> 0;
     }
 
     function app_input_blur() {
@@ -656,6 +690,7 @@
         importObject.env.app_input_value = app_input_value;
         importObject.env.app_input_set = app_input_set;
         importObject.env.app_input_submits = app_input_submits;
+        importObject.env.app_input_keys = app_input_keys;
         importObject.env.app_input_blur = app_input_blur;
         importObject.env.app_input_focus = app_input_focus;
         importObject.env.app_input_font = app_input_font;
@@ -678,5 +713,5 @@
     // Bumped with every change to the functions above, with the Rust export
     // beside it, so a page carrying an older copy fails at instantiate rather
     // than calling a function gl.js stubbed out.
-    miniquad_add_plugin({ register_plugin, version: 4, name: 'app_shell' });
+    miniquad_add_plugin({ register_plugin, version: 5, name: 'app_shell' });
 })();

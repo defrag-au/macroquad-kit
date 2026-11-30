@@ -126,6 +126,7 @@ pub(crate) mod page {
         fn app_input_value() -> JsObject;
         fn app_input_set(value: JsObject);
         fn app_input_submits() -> u32;
+        fn app_input_keys() -> u32;
         fn app_input_blur();
         fn app_input_focus(id: u32);
         fn app_input_font(family: JsObject, url: JsObject);
@@ -224,6 +225,12 @@ pub(crate) mod page {
         unsafe { app_input_submits() }
     }
 
+    /// The field's list-key counters, packed eight bits each: up, down,
+    /// escape, the palette chord.
+    pub fn keys() -> u32 {
+        unsafe { app_input_keys() }
+    }
+
     pub fn blur() {
         unsafe { app_input_blur() }
     }
@@ -278,12 +285,30 @@ pub struct Keyboard {
     clip: Option<Rect>,
     #[cfg(target_arch = "wasm32")]
     seen_submits: u32,
+    /// The page's list-key counters as last read.
+    #[cfg(target_arch = "wasm32")]
+    seen_keys: u32,
+    /// This frame's list keys, wherever they were pressed.
+    list_keys: ListKeys,
     /// Each page button's counts as last read: `(id, done, refused)`.
     #[cfg(target_arch = "wasm32")]
     seen_buttons: Vec<(u32, u32, u32)>,
     /// Native: this frame's typing.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) typed: Typed,
+}
+
+/// This frame's keys for a list under a field (a command palette's): moving
+/// its highlight, backing out, and the palette's own chord. Pressed in the
+/// field or on the canvas alike, on the web as natively: a page's input keeps
+/// keys from the canvas, so the page counts these for the app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ListKeys {
+    pub up: bool,
+    pub down: bool,
+    pub escape: bool,
+    /// ⌘K or Ctrl-K.
+    pub palette: bool,
 }
 
 /// Native: what the keyboard did this frame. Edges, so a field reads each once:
@@ -322,8 +347,15 @@ impl Keyboard {
             u: 1.0,
             #[cfg(target_arch = "wasm32")]
             seen_submits: page::submits(),
+            #[cfg(target_arch = "wasm32")]
+            seen_keys: page::keys(),
             ..Self::default()
         }
+    }
+
+    /// This frame's list keys: see [`ListKeys`].
+    pub fn list_keys(&self) -> ListKeys {
+        self.list_keys
     }
 
     /// Call once a frame, before drawing any field.
@@ -339,6 +371,23 @@ impl Keyboard {
         self.origin = origin;
         self.was_focused = self.focused;
         self.clip = None;
+        // On the canvas (no field focused, or natively everywhere) the keys
+        // are macroquad's; a web page's field counts its own (below).
+        self.list_keys = ListKeys {
+            up: is_key_pressed(KeyCode::Up),
+            down: is_key_pressed(KeyCode::Down),
+            escape: is_key_pressed(KeyCode::Escape),
+            // On the web the page alone counts the chord, wherever the focus
+            // is: miniquad does not see a Mac's Cmd key held, and counting
+            // Ctrl-K twice would toggle the palette straight back.
+            palette: cfg!(not(target_arch = "wasm32")) && {
+                let command = is_key_down(KeyCode::LeftControl)
+                    || is_key_down(KeyCode::RightControl)
+                    || is_key_down(KeyCode::LeftSuper)
+                    || is_key_down(KeyCode::RightSuper);
+                command && is_key_pressed(KeyCode::K)
+            },
+        };
         #[cfg(target_arch = "wasm32")]
         {
             if !self.font_sent
@@ -353,6 +402,13 @@ impl Keyboard {
             let submits = page::submits();
             self.submitted = submits != self.seen_submits;
             self.seen_submits = submits;
+            let keys = page::keys();
+            let moved = |shift: u32| (keys >> shift) & 0xff != (self.seen_keys >> shift) & 0xff;
+            self.list_keys.up |= moved(0);
+            self.list_keys.down |= moved(8);
+            self.list_keys.escape |= moved(16);
+            self.list_keys.palette |= moved(24);
+            self.seen_keys = keys;
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -576,6 +632,11 @@ impl TextField {
 
     pub fn value(&self) -> &str {
         &self.value
+    }
+
+    /// The id the page knows the field by.
+    pub fn id(&self) -> u32 {
+        self.id
     }
 
     /// Replace the text, including under the reader's fingers if the field is

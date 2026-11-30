@@ -52,8 +52,9 @@ impl Default for GridSpec {
     }
 }
 
-/// The grid laid out for a width and a count.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The grid laid out for a width and a count, or for runs of cards under
+/// section titles.
+#[derive(Clone, Debug, PartialEq)]
 pub struct GridGeometry {
     pub cols: usize,
     /// One card: its width, and its art plus caption.
@@ -62,44 +63,121 @@ pub struct GridGeometry {
     pub content_h: f32,
     gap: f32,
     header: f32,
+    /// How tall a section's title is: 0 for a grid without sections.
+    title_h: f32,
+    /// The runs of cards, in order: one untitled run for a plain grid.
+    runs: Vec<Run>,
+}
+
+/// One run of cards: where it starts in the list, how many, and where its
+/// title's top is in content coordinates. Each run starts a new row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
+    first: usize,
+    count: usize,
+    top: f32,
+}
+
+impl Run {
+    fn rows(&self, cols: usize) -> usize {
+        self.count.div_ceil(cols)
+    }
 }
 
 impl GridGeometry {
     /// Lay out `count` cards across `width`.
     pub fn new(width: f32, count: usize, spec: GridSpec) -> Self {
+        Self::sectioned(width, &[count], spec, 0.0)
+    }
+
+    /// Lay out runs of cards across `width`, each under a title `title_h`
+    /// tall that the host draws (see [`ArtGrid::sections`]), each run starting
+    /// a new row. `runs` are the runs' lengths, in list order: card `i` is in
+    /// the run whose span holds it.
+    pub fn sectioned(width: f32, runs: &[usize], spec: GridSpec, title_h: f32) -> Self {
         let gap = spec.gap;
         let fit = ((width - gap) / (spec.min_cell + gap)).floor() as usize;
         let cols = fit.clamp(1, spec.max_cols.max(1));
         let w = ((width - gap * (cols as f32 + 1.0)) / cols as f32).max(1.0);
         let cell = vec2(w, w + spec.caption);
-        let rows = count.div_ceil(cols);
-        let content_h = spec.header + gap + rows as f32 * (cell.y + gap);
+        let mut top = spec.header;
+        let mut first = 0;
+        let runs: Vec<Run> = runs
+            .iter()
+            .map(|&count| {
+                let run = Run { first, count, top };
+                first += count;
+                top += title_h + gap + run.rows(cols) as f32 * (cell.y + gap);
+                run
+            })
+            .collect();
         Self {
             cols,
             cell,
-            content_h,
+            content_h: top,
             gap,
             header: spec.header,
+            title_h,
+            runs,
         }
     }
 
     /// Where card `i` is, in content coordinates (0 at the header's top).
     pub fn cell_in_content(&self, i: usize) -> Rect {
-        let (row, col) = (i / self.cols, i % self.cols);
+        let (top, local) = match self.run_of(i) {
+            Some(run) => (run.top, i - run.first),
+            None => (self.header, i),
+        };
+        let (row, col) = (local / self.cols, local % self.cols);
         Rect::new(
             self.gap + col as f32 * (self.cell.x + self.gap),
-            self.header + self.gap + row as f32 * (self.cell.y + self.gap),
+            top + self.title_h + self.gap + row as f32 * (self.cell.y + self.gap),
             self.cell.x,
             self.cell.y,
         )
     }
 
-    /// The rows overlapping content from `top` to `top + h`.
-    fn rows_in(&self, top: f32, h: f32) -> Range<usize> {
+    /// Where section `s`'s title is, in content coordinates, across the
+    /// whole width the cards take.
+    pub fn title_in_content(&self, s: usize) -> Option<Rect> {
+        let run = self.runs.get(s)?;
+        let w = self.cols as f32 * (self.cell.x + self.gap) + self.gap;
+        Some(Rect::new(0.0, run.top, w, self.title_h))
+    }
+
+    fn run_of(&self, i: usize) -> Option<&Run> {
+        let at = self.runs.partition_point(|r| r.first + r.count <= i);
+        self.runs.get(at)
+    }
+
+    /// The cards overlapping content from `top` to `top + h`, with
+    /// `overscan` rows either side. Runs are contiguous in the list, so this
+    /// is one span.
+    fn cards_in(&self, top: f32, h: f32, overscan: usize) -> Range<usize> {
         let step = self.cell.y + self.gap;
-        let first = ((top - self.header - self.gap) / step).floor().max(0.0) as usize;
-        let last = ((top + h - self.header) / step).ceil().max(0.0) as usize;
-        first..last.max(first)
+        let mut first = None;
+        let mut last = 0;
+        for run in self.runs.iter().filter(|r| r.count > 0) {
+            let rows = run.rows(self.cols);
+            let cards_top = run.top + self.title_h + self.gap;
+            let bottom = cards_top + rows as f32 * step;
+            let slack = overscan as f32 * step;
+            if bottom + slack <= top || run.top - slack >= top + h {
+                continue;
+            }
+            let from = ((top - cards_top) / step).floor().max(0.0) as usize;
+            let to = ((top + h - cards_top) / step).ceil().max(0.0) as usize;
+            let from = from.saturating_sub(overscan).min(rows);
+            let to = (to + overscan).min(rows).max(from);
+            let a = run.first + from * self.cols;
+            let b = (run.first + to * self.cols).min(run.first + run.count);
+            first.get_or_insert(a);
+            last = last.max(b);
+        }
+        match first {
+            Some(a) => a..last.max(a),
+            None => 0..0,
+        }
     }
 }
 
@@ -143,7 +221,22 @@ impl ArtGrid {
         spec: GridSpec,
         dt: f32,
     ) -> GridGeometry {
-        let geo = GridGeometry::new(area.w, count, spec);
+        self.update_sectioned(area, input, &[count], spec, 0.0, dt)
+    }
+
+    /// As [`ArtGrid::update`], for runs of cards under section titles: see
+    /// [`GridGeometry::sectioned`]. The host draws each title in view at
+    /// [`ArtGrid::sections`].
+    pub fn update_sectioned(
+        &mut self,
+        area: Rect,
+        input: &ScrollInput,
+        runs: &[usize],
+        spec: GridSpec,
+        title_h: f32,
+        dt: f32,
+    ) -> GridGeometry {
+        let geo = GridGeometry::sectioned(area.w, runs, spec, title_h);
         let moved = self
             .scroll
             .update(area, input, Some((geo.content_h - area.h).max(0.0)), dt);
@@ -169,10 +262,21 @@ impl ArtGrid {
         count: usize,
         overscan: usize,
     ) -> Range<usize> {
-        let rows = geo.rows_in(self.scroll.offset(), area.h);
-        let first = rows.start.saturating_sub(overscan) * geo.cols;
-        let last = ((rows.end + overscan) * geo.cols).min(count);
-        first.min(last)..last
+        let cards = geo.cards_in(self.scroll.offset(), area.h, overscan);
+        cards.start.min(count)..cards.end.min(count)
+    }
+
+    /// The section titles in view this frame: each section's index and where
+    /// its title is on the stage. Draw them inside `area`'s clip.
+    pub fn sections(&self, area: Rect, geo: &GridGeometry) -> Vec<(usize, Rect)> {
+        let top = self.scroll.offset();
+        (0..geo.runs.len())
+            .filter_map(|s| {
+                let r = geo.title_in_content(s)?;
+                (r.h > 0.0 && r.bottom() > top && r.y < top + area.h)
+                    .then(|| (s, Rect::new(area.x + r.x, area.y + r.y - top, r.w, r.h)))
+            })
+            .collect()
     }
 
     /// Where card `i` is on the stage this frame.
@@ -302,6 +406,59 @@ mod tests {
         assert_eq!(grid.hit(PHONE, &geo, 20, Some(second.center())), Some(1));
         let gap = vec2(second.x - spec.gap * 0.5, second.center().y);
         assert_eq!(grid.hit(PHONE, &geo, 20, Some(gap)), None, "between cards");
+    }
+
+    #[test]
+    fn each_section_starts_a_row_under_its_title() {
+        let spec = GridSpec::default();
+        let grid = ArtGrid::new();
+        // Two columns: three cards, then two, under 30-point titles.
+        let geo = GridGeometry::sectioned(PHONE.w, &[3, 2], spec, 30.0);
+        let step = geo.cell.y + spec.gap;
+        let first = geo.cell_in_content(0);
+        assert_eq!(first.y, 30.0 + spec.gap);
+        // The third card wraps to the run's second row; the fourth opens the
+        // next run on a new row, under its own title.
+        assert_eq!(geo.cell_in_content(2).y, first.y + step);
+        let second_title = geo.title_in_content(1).unwrap();
+        assert_eq!(second_title.y, 30.0 + spec.gap + 2.0 * step);
+        assert_eq!(geo.cell_in_content(3).y, second_title.y + 30.0 + spec.gap);
+        assert_eq!(
+            geo.cell_in_content(3).x,
+            first.x,
+            "a run starts at the left"
+        );
+        assert_eq!(geo.content_h, second_title.y + 30.0 + spec.gap + step);
+        assert_eq!(grid.visible(PHONE, &geo, 5, 0), 0..5);
+        let titles = grid.sections(PHONE, &geo);
+        assert_eq!(titles.len(), 2);
+        assert_eq!(titles[1].1.y, PHONE.y + second_title.y);
+    }
+
+    #[test]
+    fn a_plain_grid_is_one_untitled_section() {
+        let spec = GridSpec {
+            header: 50.0,
+            ..GridSpec::default()
+        };
+        let plain = GridGeometry::new(PHONE.w, 9, spec);
+        assert_eq!(plain, GridGeometry::sectioned(PHONE.w, &[9], spec, 0.0));
+        assert!(ArtGrid::new().sections(PHONE, &plain).is_empty());
+    }
+
+    #[test]
+    fn sections_scrolled_past_are_not_visited() {
+        let spec = GridSpec::default();
+        let mut grid = ArtGrid::new();
+        let runs = [40, 40, 40];
+        let geo = GridGeometry::sectioned(PHONE.w, &runs, spec, 30.0);
+        let third = geo.title_in_content(2).unwrap();
+        grid.scroll.set(third.y);
+        grid.update_sectioned(PHONE, &ScrollInput::none(), &runs, spec, 30.0, 0.0);
+        let seen = grid.visible(PHONE, &geo, 120, 0);
+        assert_eq!(seen.start, 80, "the view opens on the third run");
+        assert!(seen.end <= 88, "{seen:?}");
+        assert_eq!(grid.sections(PHONE, &geo)[0].0, 2);
     }
 
     #[test]

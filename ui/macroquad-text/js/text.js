@@ -308,7 +308,8 @@
             if (f.length < 9) continue;
             const x = +f[0] * W, y = +f[1] * H, w = +f[2] * W, h = +f[3] * H;
             const size = +f[4] * H;
-            const family = f[5][0] === 'm' ? 'mq-m' : 'mq-p';
+            // `b`: the app's body face, with the proportional one behind it.
+            const family = f[5][0] === 'm' ? 'mq-m' : f[5][0] === 'b' ? 'mq-b, mq-p' : 'mq-p';
             // Part of a press's name: the screen reader hears the button instead.
             const named = f[5][1] === 'h';
             const color = '#' + f[6];

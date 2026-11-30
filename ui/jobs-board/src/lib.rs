@@ -226,7 +226,7 @@ impl Board {
             .update(list, &input, Some((content_h - list.h).max(0.0)), frame.dt);
         // A tap that only caught a coasting list opens nothing.
         let tap = self.scroll.filter_tap(frame.gesture.tap);
-        let filtered = Painter::new(p.font, p.mono, p.theme, tap).at_time(p.time());
+        let filtered = p.with_tap(tap);
         let behind = filtered.untapped();
         let cards_p = if behind_sheet { &behind } else { &filtered };
 

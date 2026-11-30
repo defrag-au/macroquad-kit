@@ -9,9 +9,10 @@
 
 use macroquad::prelude::*;
 use macroquad_app::{
-    AppBar, ArtGrid, BarAction, Chip, CopyButton, CopyOutcome, FIELD_H, FieldKind, Glyph, GridSpec,
-    Insets, Keyboard, Leading, List, ListSpec, NavItem, NavPlace, Page, TextArea, TextAreaSpec,
-    TextField, Toasts, Tone, bottom_nav, chip_row, nav_rail, shell_layout,
+    AppBar, ArtGrid, BarAction, CHIP_H, Chip, CommandPalette, CopyButton, CopyOutcome, Dropdown,
+    FIELD_H, FieldKind, Glyph, GridSpec, Insets, Keyboard, Leading, List, ListSpec, NavItem,
+    NavPlace, Page, PaletteAction, PaletteRow, TextArea, TextAreaSpec, TextField, Toasts, Tone,
+    bottom_nav, chip_layout, chip_row, nav_rail, rank_rows, shell_layout,
 };
 use macroquad_gamekit::clip::with_clip;
 use macroquad_widgets::{
@@ -20,6 +21,30 @@ use macroquad_widgets::{
 
 /// A phone's width: where every one of these is designed first.
 const PHONE_W: f32 = 390.0;
+
+/// The palette story's collections: what "Go to collection" lists, and the
+/// screen behind it.
+const COLLECTIONS: [&str; 12] = [
+    "Perps",
+    "Clay Nation",
+    "BabyAlienClub",
+    "Aquafarmers",
+    "Space Ape Club",
+    "Chilled Kongs",
+    "Happy Hoppers Club",
+    "Zombits",
+    "GOAT Tribe",
+    "KWIC - Keyboard Warriors Internet Cafe",
+    "Pavia",
+    "SpaceBudz",
+];
+
+fn collection_rows() -> Vec<PaletteRow> {
+    COLLECTIONS
+        .iter()
+        .map(|name| PaletteRow::leaf(format!("collection:{name}"), *name).subtitle("6,000 assets"))
+        .collect()
+}
 
 /// What the copy story's presses copy.
 const ADDRESS: &str = "stake1u8a9ylwjx6w3qkn0fzzdtc7h4f0x3fq8kzxy2p3e4r5t6y7u8i9o0p";
@@ -38,6 +63,11 @@ pub enum AppView {
     Copy,
     /// Filter chips wrapping across a phone, some on, some with counts.
     Chips,
+    /// Dropdowns beside a chip: one chosen, one open on a list that scrolls.
+    Dropdown,
+    /// The command palette open over a screen at a desk's width: commands at
+    /// the root, two of them opening lists of their own. Type to narrow it.
+    Palette,
     /// A stack of toasts, one a job with its progress.
     Toasts,
     /// Two thousand cards, of which only those in view are drawn.
@@ -99,6 +129,9 @@ pub struct AppStory {
     page: Page,
     frames: u32,
     chips: [bool; 6],
+    dropdowns: [Dropdown; 2],
+    palette: CommandPalette,
+    picks: [Option<usize>; 2],
     toasts: Toasts,
     grid: ArtGrid,
     list: List,
@@ -156,6 +189,14 @@ impl AppStory {
             page: Page::new(),
             frames: 0,
             chips: [true, false, false, true, false, false],
+            palette: CommandPalette::new(5),
+            dropdowns: {
+                // The second open, so a capture shows the menu.
+                let mut open = Dropdown::new();
+                open.open();
+                [Dropdown::new(), open]
+            },
+            picks: [Some(1), Some(2)],
             toasts,
             grid: ArtGrid::new(),
             list: List::new(),
@@ -181,6 +222,8 @@ impl AppStory {
             AppView::Field => vec2(PHONE_W, 300.0),
             AppView::Copy => vec2(PHONE_W, 330.0),
             AppView::Chips => vec2(PHONE_W, 240.0),
+            AppView::Dropdown => vec2(PHONE_W, 420.0),
+            AppView::Palette => vec2(900.0, 600.0),
             AppView::Toasts => vec2(PHONE_W, 320.0),
             AppView::Grid => vec2(PHONE_W, 844.0),
             AppView::List => vec2(PHONE_W, 844.0),
@@ -645,6 +688,131 @@ impl AppStory {
                     &format!("rows {:.0} high", row.height),
                     area.y + 40.0 + row.height,
                 );
+            }
+            AppView::Palette => {
+                // A story keeps it up: open from the first frame, and again
+                // after a choice or Escape closes it.
+                if !self.palette.is_open() {
+                    self.palette.open(&mut self.keyboard);
+                }
+                // A screen to open it over: a list it dims, and takes the taps of.
+                let stage = Rect::new(area.x, area.y, 900.0, 600.0);
+                fill_rounded(stage, 0.0, c.bg_primary);
+                for (i, name) in COLLECTIONS.iter().enumerate() {
+                    let r = Rect::new(
+                        stage.x + 32.0,
+                        stage.y + 24.0 + i as f32 * 44.0,
+                        400.0,
+                        36.0,
+                    );
+                    p.text_in(
+                        name,
+                        r,
+                        p.size(TextSize::Md),
+                        c.text_secondary,
+                        Align::Start,
+                    );
+                }
+                // The rows for the path the palette is on, as an app answers it.
+                let rows = match self.palette.path().as_slice() {
+                    [] => {
+                        let root = [
+                            PaletteRow::branch("goto", "Go to collection")
+                                .subtitle("12 collections"),
+                            PaletteRow::branch("filter", "Filter by trait")
+                                .subtitle("Browse and Sell"),
+                            PaletteRow::leaf("clear", "Clear the trait filter"),
+                            PaletteRow::leaf("market", "Open Market").subtitle("Perps"),
+                            PaletteRow::leaf("holders", "Open Holders").subtitle("Perps"),
+                            PaletteRow::leaf("wallets", "Manage wallets"),
+                        ];
+                        let mut rows = rank_rows(&root, self.palette.query(), 9);
+                        if !self.palette.query().trim().is_empty() {
+                            rows.extend(rank_rows(&collection_rows(), self.palette.query(), 3));
+                        }
+                        rows
+                    }
+                    ["goto"] => rank_rows(&collection_rows(), self.palette.query(), 12),
+                    ["filter"] => {
+                        let traits: Vec<PaletteRow> = [
+                            ("Hands", "Basketball"),
+                            ("Hands", "Poor Derpling"),
+                            ("Background", "Amethyst"),
+                            ("Clothes", "David Jacket"),
+                            ("Special", "Bubble Show"),
+                        ]
+                        .iter()
+                        .map(|(c, v)| PaletteRow::leaf(format!("{c}:{v}"), *v).subtitle(*c))
+                        .collect();
+                        rank_rows(&traits, self.palette.query(), 12)
+                    }
+                    _ => Vec::new(),
+                };
+                let placeholder = match self.palette.path().as_slice() {
+                    [] => "Go to a collection, or run something…",
+                    ["goto"] => "Collection name…",
+                    _ => "Trait value…",
+                };
+                let input = ScrollInput::read(gesture.drag, Vec2::from(mouse_position()));
+                self.keyboard.begin_at(1.0, Vec2::ZERO);
+                if let PaletteAction::Invoke { id, path } =
+                    self.palette
+                        .show(p, &mut self.keyboard, &input, stage, &rows, placeholder, dt)
+                {
+                    self.last = match path.is_empty() {
+                        true => id,
+                        false => format!("{} › {id}", path.join(" › ")),
+                    };
+                }
+                self.keyboard.end();
+                if !self.last.is_empty() {
+                    label(&format!("chose: {}", self.last), stage.bottom() - 28.0);
+                }
+            }
+            AppView::Dropdown => {
+                // Beside a chip, as a screen's controls sit; the second is
+                // open on a list longer than its menu, which scrolls.
+                let input = ScrollInput::read(gesture.drag, Vec2::from(mouse_position()));
+                label("a short list, chosen", area.y);
+                let short = ["Not grouped", "Background", "Body", "Hands"];
+                let long = [
+                    "Rarest first",
+                    "Most common first",
+                    "Cheapest listed",
+                    "Dearest listed",
+                    "Newest sale",
+                    "Oldest held",
+                    "Name A to Z",
+                    "Name Z to A",
+                    "Most traits",
+                    "Fewest traits",
+                ];
+                let chip = [Chip::new("Traits · 2", true).glyph(Glyph::Filter)];
+                let at = vec2(area.x, area.y + 24.0);
+                let x = chip_layout(p, at, PHONE_W, &chip).0[0].right() + 8.0;
+                chip_row(p, at, PHONE_W, &chip);
+                let first = match self.picks[0] {
+                    Some(0) | None => "Group by trait".to_string(),
+                    Some(i) => format!("By {}", short[i]),
+                };
+                let w = Dropdown::trigger_width(p, &first, Some(Glyph::Sort));
+                let a = Rect::new(x, area.y + 24.0, w, CHIP_H);
+                self.dropdowns[0].trigger(p, a, &first, Some(Glyph::Sort));
+                label("a long list, open: it scrolls", a.bottom() + 24.0);
+                let second = long[self.picks[1].unwrap_or(0)];
+                let w = Dropdown::trigger_width(p, second, Some(Glyph::Sort));
+                let b = Rect::new(area.x, a.bottom() + 48.0, w, CHIP_H);
+                self.dropdowns[1].trigger(p, b, second, Some(Glyph::Sort));
+                let bounds = Rect::new(area.x - 12.0, area.y, PHONE_W, self.canvas().y - area.y);
+                if let Some(i) =
+                    self.dropdowns[0].menu(p, &input, bounds, &short, self.picks[0], dt)
+                {
+                    self.picks[0] = Some(i);
+                }
+                if let Some(i) = self.dropdowns[1].menu(p, &input, bounds, &long, self.picks[1], dt)
+                {
+                    self.picks[1] = Some(i);
+                }
             }
             AppView::Toasts => {
                 self.toasts.update(dt);

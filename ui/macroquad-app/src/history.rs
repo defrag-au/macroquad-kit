@@ -62,12 +62,27 @@ mod page {
 }
 
 /// See the [module docs](self).
+///
+/// # Context
+///
+/// A route names a screen, but not everything the reader was looking at on
+/// it: whose holdings, which filter, which item a list was opened from. `C`
+/// is the app's own snapshot of that. [`Router::push_from`] files the
+/// snapshot of the screen being left against its place in the history, and
+/// when a back (or forward) move lands there again, [`Router::take_restored`]
+/// hands it back for the app to put back, so back returns to the screen as
+/// it was, not only to its route. An app with nothing to restore leaves `C`
+/// as `()` and never calls either.
 #[derive(Debug)]
-pub struct Router<R: Route> {
+pub struct Router<R: Route, C = ()> {
     current: R,
     /// Hashes visited this session, oldest first, and where in them the
     /// reader is: a back move steps down it, a forward move up.
     stack: Vec<String>,
+    /// The context filed against each place in `stack`, when one was.
+    saved: Vec<Option<C>>,
+    /// The context of the place a move just landed on, until taken.
+    restored: Option<C>,
     at: usize,
     /// The browser's move count when last polled.
     #[cfg(target_arch = "wasm32")]
@@ -77,7 +92,7 @@ pub struct Router<R: Route> {
     moved: bool,
 }
 
-impl<R: Route> Router<R> {
+impl<R: Route, C: Clone> Router<R, C> {
     /// The route the page was opened at (natively, `--route`, else the empty
     /// hash).
     pub fn new() -> Self {
@@ -93,6 +108,8 @@ impl<R: Route> Router<R> {
         let current = R::parse(hash);
         Self {
             stack: vec![current.to_hash()],
+            saved: vec![None],
+            restored: None,
             current,
             at: 0,
             #[cfg(target_arch = "wasm32")]
@@ -115,17 +132,48 @@ impl<R: Route> Router<R> {
 
     /// Go to `route`, behind which the current one waits for the back button.
     /// Going where the reader already is does nothing.
+    ///
+    /// Nothing is filed against the place being left, and anything filed
+    /// there by an earlier [`Router::push_from`] is dropped: the reader may
+    /// change what it shows from the next screen (a filter sheet clearing a
+    /// filter), and coming back must keep that, not put back an older state.
     pub fn push(&mut self, route: R) {
         if route == self.current {
             return;
         }
+        self.saved[self.at] = None;
+        self.push_keeping(route);
+    }
+
+    /// [`Router::push`] without touching what is filed at the place left.
+    fn push_keeping(&mut self, route: R) {
         let hash = route.to_hash();
         self.stack.truncate(self.at + 1);
+        self.saved.truncate(self.at + 1);
         self.stack.push(hash.clone());
+        self.saved.push(None);
         self.at = self.stack.len() - 1;
         self.current = route;
         #[cfg(target_arch = "wasm32")]
         page::push(&hash);
+    }
+
+    /// [`Router::push`], filing `here` (the context of the screen being
+    /// left) against its place, so a back move to it restores it: see
+    /// [`Router::take_restored`].
+    pub fn push_from(&mut self, route: R, here: C) {
+        if route == self.current {
+            return;
+        }
+        self.saved[self.at] = Some(here);
+        self.push_keeping(route);
+    }
+
+    /// The context filed against the place the last reported move (see
+    /// [`Router::poll`]) landed on, once: put it back. `None` when none was
+    /// filed there.
+    pub fn take_restored(&mut self) -> Option<C> {
+        self.restored.take()
     }
 
     /// Show `route` in place of the current one, with no new step in the
@@ -183,6 +231,7 @@ impl<R: Route> Router<R> {
                 return None;
             }
             self.current = R::parse(&self.stack[self.at]);
+            self.restored = self.saved[self.at].clone();
         }
         Some(&self.current)
     }
@@ -193,18 +242,22 @@ impl<R: Route> Router<R> {
     fn arrived(&mut self, hash: &str) {
         if self.at > 0 && self.stack[self.at - 1] == hash {
             self.at -= 1;
+            self.restored = self.saved[self.at].clone();
         } else if self.stack.get(self.at + 1).is_some_and(|h| h == hash) {
             self.at += 1;
+            self.restored = self.saved[self.at].clone();
         } else if self.stack[self.at] != hash {
             self.stack.truncate(self.at + 1);
+            self.saved.truncate(self.at + 1);
             self.stack.push(hash.to_string());
+            self.saved.push(None);
             self.at = self.stack.len() - 1;
         }
         self.current = R::parse(hash);
     }
 }
 
-impl<R: Route> Default for Router<R> {
+impl<R: Route, C: Clone> Default for Router<R, C> {
     fn default() -> Self {
         Self::new()
     }
@@ -284,6 +337,46 @@ mod tests {
         let mut r: Router<Screen> = Router::at("/item/1");
         r.push(Screen::Item(1));
         assert!(!r.can_go_back());
+    }
+
+    #[test]
+    fn back_restores_the_context_the_screen_was_left_in() {
+        // The context: which filter the list was showing.
+        let mut r: Router<Screen, &str> = Router::at("/");
+        r.push_from(Screen::Item(1), "filtered: red");
+        r.push_from(Screen::Item(2), "item 1, scrolled");
+        r.back();
+        assert_eq!(r.poll(), Some(&Screen::Item(1)));
+        assert_eq!(r.take_restored(), Some("item 1, scrolled"));
+        assert_eq!(r.take_restored(), None, "handed back once");
+        r.back();
+        assert_eq!(r.poll(), Some(&Screen::Home));
+        assert_eq!(r.take_restored(), Some("filtered: red"));
+        // The browser's forward move restores what was filed there too.
+        r.arrived("/item/1");
+        assert_eq!(r.take_restored(), Some("item 1, scrolled"));
+        // A fresh push drops what was filed past it.
+        r.push_from(Screen::Item(5), "item 1, again");
+        r.arrived("/item/1");
+        assert_eq!(r.take_restored(), Some("item 1, again"));
+        r.arrived("/item/5");
+        assert_eq!(r.take_restored(), None, "nothing was filed for it");
+    }
+
+    #[test]
+    fn a_plain_push_drops_what_was_filed_where_it_leaves() {
+        // The list was left for an item once, filtered; back put that back.
+        let mut r: Router<Screen, &str> = Router::at("/");
+        r.push_from(Screen::Item(1), "filtered: red");
+        r.back();
+        r.poll();
+        assert_eq!(r.take_restored(), Some("filtered: red"));
+        // Now a sheet opens on the list and clears the filter, then closes:
+        // the old filter must not come back.
+        r.push(Screen::Item(9));
+        r.back();
+        assert_eq!(r.poll(), Some(&Screen::Home));
+        assert_eq!(r.take_restored(), None);
     }
 
     #[test]

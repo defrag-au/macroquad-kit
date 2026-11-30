@@ -14,6 +14,9 @@
 //! - The **glyph gate** ([`enable_glyph_gate`]): text waits a frame for glyphs
 //!   it has not cached, and [`flush_glyphs`] caches them in one batch after the
 //!   frame's last draw, so a font atlas uploads at most once a frame.
+//! - [`TextRendering`]: an app's still text snapped to whole device pixels
+//!   and its edges lifted, so it reads as crisply as a page's own
+//!   ([`set_text_rendering`]); macroquad's own placement for text that moves.
 //! - [`report`]: every line drawn through here is recorded for a capture's
 //!   text report, so a reviewer reading it sees widget text and game text
 //!   alike.
@@ -22,6 +25,7 @@
 //! crate never writes one down. Time is never read: nothing here animates.
 
 pub mod cover;
+mod crisp;
 pub mod dom;
 mod gate;
 mod layout;
@@ -32,6 +36,7 @@ pub mod report;
 mod run;
 mod style;
 
+pub use crisp::{TextRendering, set_text_rendering, text_rendering};
 pub use gate::{
     GlyphFlush, enable_glyph_gate, flush_glyphs, glyphs_pending, load_font, register_font, ungated,
 };
