@@ -25,6 +25,8 @@
 //!   it and moved the badges a card keeps at the art's foot.
 
 use macroquad::prelude::*;
+// The exact discs and rings: explicit imports shadow the prelude's.
+use macroquad_widgets::shape::{draw_circle, draw_circle_lines};
 use macroquad_widgets::{Align, Painter, fill_rounded, stroke_rounded, theme::with_alpha};
 use ui_theme::TextSize;
 
@@ -161,8 +163,8 @@ pub fn showcase_mark(top_right: Vec2, phase: Option<f32>) -> Rect {
     let d = SHOWCASE_MARK;
     let r = Rect::new(top_right.x - d, top_right.y, d, d);
     let c = r.center();
-    macroquad_widgets::shape::draw_circle(c.x, c.y, d * 0.5, Color::new(0.05, 0.06, 0.09, 0.82));
-    macroquad_widgets::shape::draw_circle_lines(c.x, c.y, d * 0.5 - 0.75, 1.5, BRASS);
+    draw_circle(c.x, c.y, d * 0.5, Color::new(0.05, 0.06, 0.09, 0.82));
+    draw_circle_lines(c.x, c.y, d * 0.5 - 0.75, 1.5, BRASS);
     // Swells to 1.25× at the middle of the sweep's pass.
     let swell = phase.map_or(1.0, |t| {
         let mid = ((t + 0.3) / 1.6).clamp(0.0, 1.0);
