@@ -17,9 +17,12 @@
 //!   would otherwise all read the same), and the light face fading to muted
 //!   below it. A `1/1` mark beside it for an asset carrying a trait no other
 //!   asset has.
-//! - **[`curated_frame`]**, only for an asset a collection's curator ranks
-//!   above every statistic (Perps' Leaders): a brass frame and the tier's
-//!   name on a plate at the art's foot. Scarce, so it means something.
+//! - **[`curated_frame`]**, only for an asset a collection's curator calls
+//!   out (Perps' Leaders, its Hidden Commanders): a brass frame, the name in
+//!   brass over the asset's in the caption ([`curated_name`]), and a slow
+//!   foil sweep across the art ([`showcase_phase`]). Scarce, so it means
+//!   something. Nothing is drawn on the art itself: a plate there covered
+//!   it and moved the badges a card keeps at the art's foot.
 
 use macroquad::prelude::*;
 use macroquad_widgets::{Align, Painter, fill_rounded, stroke_rounded, theme::with_alpha};
@@ -111,20 +114,95 @@ pub fn rank_mark(p: &Painter, caption: Rect, s: &Standing) -> f32 {
     w
 }
 
-/// A curated tier's frame round `card` (corners of `radius`), and the tier's
-/// name on a brass plate at the foot of `art`. Draw it after the card's own
-/// edge, in its place.
-pub fn curated_frame(p: &Painter, card: Rect, art: Rect, radius: f32, tier: &str) {
-    let c = p.theme.color;
+/// A curated tier's frame round `card` (corners of `radius`): brass, with a
+/// fainter line just inside it. Draw it after the card's own edge, in its
+/// place.
+///
+/// The frame says "called out"; the name goes in the caption
+/// ([`curated_name`]), never on the art. A plate on the art covered it and
+/// moved whatever else a card keeps at the art's foot (a coverage badge, a
+/// copy button), so a grid's badges no longer lined up card to card.
+pub fn curated_frame(card: Rect, radius: f32) {
     stroke_rounded(card, radius, 2.0, BRASS);
     let inner = Rect::new(card.x + 3.0, card.y + 3.0, card.w - 6.0, card.h - 6.0);
     stroke_rounded(inner, (radius - 3.0).max(0.0), 1.0, with_alpha(BRASS, 0.35));
+}
+
+/// Seconds between a showcased card's foil sweeps.
+pub const SHOWCASE_SECS: f32 = 7.0;
+
+/// Where a showcased card's foil sweep is at `time`: a band crossing the art
+/// for a second or so in every [`SHOWCASE_SECS`], `None` between passes.
+/// Each card's pass is offset by `seed` (its asset name), so a grid of the
+/// curated (a page of Leaders) catches the light a card at a time, never all
+/// at once — foil on every card at once was the noise the kit's card shed.
+pub fn showcase_phase(time: f64, seed: &str) -> Option<f32> {
+    // FNV-1a: stable across runs and targets, so a capture is repeatable.
+    let hash = seed.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    let offset = (hash % 10_000) as f64 / 10_000.0 * f64::from(SHOWCASE_SECS);
+    let t = ((time + offset) % f64::from(SHOWCASE_SECS)) as f32;
+    let pass = 1.4;
+    (t < pass).then(|| t / pass * 1.6 - 0.3)
+}
+
+/// The showcase mark's diameter.
+pub const SHOWCASE_MARK: f32 = 26.0;
+
+/// The mark in the art's top-right corner that says a curated asset is
+/// special without saying how: a four-point brass sparkle on a dark disc
+/// ringed in brass, its right edge at `top_right.x`. The frame and caption
+/// say "curated" quietly; on loud art they are easy to miss, and a mark in a
+/// corner the grid keeps free is not. `phase` is the card's foil sweep
+/// ([`showcase_phase`]): while it passes, the sparkle swells a little, so
+/// the mark and the sweep read as one.
+pub fn showcase_mark(top_right: Vec2, phase: Option<f32>) -> Rect {
+    let d = SHOWCASE_MARK;
+    let r = Rect::new(top_right.x - d, top_right.y, d, d);
+    let c = r.center();
+    macroquad_widgets::shape::draw_circle(c.x, c.y, d * 0.5, Color::new(0.05, 0.06, 0.09, 0.82));
+    macroquad_widgets::shape::draw_circle_lines(c.x, c.y, d * 0.5 - 0.75, 1.5, BRASS);
+    // Swells to 1.25× at the middle of the sweep's pass.
+    let swell = phase.map_or(1.0, |t| {
+        let mid = ((t + 0.3) / 1.6).clamp(0.0, 1.0);
+        1.0 + 0.25 * (mid * std::f32::consts::PI).sin()
+    });
+    sparkle(c, d * 0.30 * swell, BRASS);
+    r
+}
+
+/// A four-point star centred on `c`, its points `outer` from the centre.
+fn sparkle(c: Vec2, outer: f32, color: Color) {
+    let inner = outer * 0.3;
+    let point = |i: usize| {
+        let angle = i as f32 * std::f32::consts::FRAC_PI_4 - std::f32::consts::FRAC_PI_2;
+        let len = if i.is_multiple_of(2) { outer } else { inner };
+        c + vec2(angle.cos(), angle.sin()) * len
+    };
+    for i in 0..8 {
+        draw_triangle(c, point(i), point((i + 1) % 8), color);
+    }
+}
+
+/// A curated tier's name, small brass capitals against the start of `rect`,
+/// cut to its width: the line over an asset's name in a card's caption.
+pub fn curated_name(p: &Painter, rect: Rect, tier: &str) {
+    let size = p.size(TextSize::Xs);
+    let label = p.fit(&tier.to_uppercase(), size, rect.w);
+    p.text_in(&label, rect, size, BRASS, Align::Start);
+}
+
+/// A curated tier's name as a tag: brass, rounded, dark capitals — for a
+/// header beside the art rather than on it. Returns its rect.
+pub fn curated_tag(p: &Painter, at: Vec2, tier: &str) -> Rect {
+    let c = p.theme.color;
     let size = p.size(TextSize::Xs);
     let label = tier.to_uppercase();
-    let w = p.measure(&label, size).width + 16.0;
-    let plate = Rect::new(art.x + 8.0, art.bottom() - 28.0, w, 20.0);
-    fill_rounded(plate, 10.0, BRASS);
-    p.text_in(&label, plate, size, c.bg_primary, Align::Center);
+    let r = Rect::new(at.x, at.y, p.measure(&label, size).width + 16.0, 22.0);
+    fill_rounded(r, 11.0, BRASS);
+    p.text_in(&label, r, size, c.bg_primary, Align::Center);
+    r
 }
 
 fn mix(a: Color, b: Color, t: f32) -> Color {
@@ -174,5 +252,22 @@ mod tests {
         };
         assert!(!s.notable());
         assert_eq!(s.label(), "#3");
+    }
+
+    #[test]
+    fn a_showcase_sweeps_briefly_and_cards_take_turns() {
+        // Across one cycle, a card is lit for a short pass only.
+        let lit = (0..700)
+            .filter(|i| showcase_phase(f64::from(*i) * 0.01, "Perp3728").is_some())
+            .count();
+        assert!(lit > 100 && lit < 250, "lit {lit} of 700 hundredths");
+        // Two cards are not lit in step.
+        let together = (0..700)
+            .filter(|i| {
+                let t = f64::from(*i) * 0.01;
+                showcase_phase(t, "Perp3728").is_some() && showcase_phase(t, "Perp0422").is_some()
+            })
+            .count();
+        assert!(together < lit);
     }
 }

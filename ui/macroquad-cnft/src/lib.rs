@@ -68,7 +68,9 @@ pub use art::{ArtLoader, ArtStats, ArtView, art_url, art_url_on};
 pub use card::{CardData, CardFx, CardLayout, CardPainter, CardPalette, draw_stat_icon, tier_name};
 pub use collection::{BrowseLoader, CollectionsLoader};
 pub use holdings::HoldingsLoader;
-pub use rarity::{Standing, curated_frame, rank_mark};
+pub use rarity::{
+    Standing, curated_frame, curated_name, curated_tag, rank_mark, showcase_mark, showcase_phase,
+};
 pub use tile::{ArtTile, TileStyle};
 
 // The transport and the loader, from `image-miniquad`. Re-exported rather than

@@ -9,9 +9,11 @@
 //! Each series says how it is drawn ([`TrendMark`]): a 2 pt line, an area (the
 //! line over a wash of its own ink), a part of a stack (the parts piled up in
 //! the order given, each its own fill under a hairline of its ink), columns
-//! (stacked among themselves, a surface gap between parts), or a reference —
+//! (stacked among themselves, a surface gap between parts), a reference —
 //! what was asked for, a demand or a target — drawn as a line in the ink the
-//! host gives it, over the data. A [`TrendShortfall`] shades where one series
+//! host gives it, over the data, or dots — discrete events, unjoined, over
+//! everything. A point whose y is not finite is a gap: a line or area breaks
+//! there, and the readout never lands on it. A [`TrendShortfall`] shades where one series
 //! runs under another (met under demand), and a [`TrendBand`] marks a stretch of
 //! the x axis behind everything (a night, a brownout).
 //!
@@ -55,12 +57,19 @@ pub enum TrendMark {
     Columns { width: f32 },
     /// What was asked for — a demand, a target — as a line over the data.
     Reference,
+    /// A dot per point, unjoined, over everything: discrete events — a trade, a
+    /// reading — where a line between two would invent the values in between.
+    Dots,
 }
 
 impl TrendMark {
-    /// Whether the legend keys it as a line or as a swatch of fill.
-    fn keyed_as_line(self) -> bool {
-        matches!(self, Self::Line | Self::Reference)
+    /// How the legend and the readout key it: as it is drawn.
+    fn key(self) -> Key {
+        match self {
+            Self::Line | Self::Reference => Key::Line,
+            Self::Dots => Key::Dot,
+            Self::Area | Self::Stack | Self::Columns { .. } => Key::Swatch,
+        }
     }
 }
 
@@ -322,10 +331,12 @@ pub fn trend_range(vm: &TrendChartVm) -> (f32, f32) {
     }
 }
 
-/// The point of `points` nearest `x` along the axis.
+/// The point of `points` nearest `x` along the axis. A point without a value (a
+/// gap) is never the nearest.
 pub fn nearest(points: &[[f32; 2]], x: f32) -> Option<[f32; 2]> {
     points
         .iter()
+        .filter(|p| p[1].is_finite())
         .min_by(|a, b| (a[0] - x).abs().total_cmp(&(b[0] - x).abs()))
         .copied()
 }
@@ -342,6 +353,18 @@ struct Entry {
 enum Key {
     Line,
     Swatch,
+    Dot,
+}
+
+impl Key {
+    /// The key, `w` wide, centred on `mid` from `x`.
+    fn draw(self, x: f32, mid: f32, w: f32, ink: Color) {
+        match self {
+            Key::Line => draw_line(x, mid, x + w, mid, TrendMetric::Line.points(), ink),
+            Key::Swatch => fill_rounded(Rect::new(x + 2.0, mid - 4.0, w - 4.0, 8.0), 2.0, ink),
+            Key::Dot => draw_circle(x + w * 0.5, mid, TrendMetric::Marker.points(), ink),
+        }
+    }
 }
 
 fn entries(vm: &TrendChartVm) -> Vec<Entry> {
@@ -355,16 +378,12 @@ fn entries(vm: &TrendChartVm) -> Vec<Entry> {
                 .points
                 .iter()
                 .rev()
-                .find(|p| p[0] <= vm.x.1)
+                .find(|p| p[0] <= vm.x.1 && p[1].is_finite())
                 .map(|p| (vm.figure)(p[1])),
             _ => None,
         };
         out.push(Entry {
-            key: if s.mark.keyed_as_line() {
-                Key::Line
-            } else {
-                Key::Swatch
-            },
+            key: s.mark.key(),
             ink: s.ink,
             name: s.name.to_string(),
             figure,
@@ -456,12 +475,7 @@ pub fn trend_chart(p: &Painter, vm: &TrendChartVm, rect: Rect) -> TrendResponse 
             let e = &legend[*k];
             let x = rect.x + x;
             let key = TrendMetric::Key.points();
-            match e.key {
-                Key::Line => draw_line(x, mid, x + key, mid, TrendMetric::Line.points(), e.ink),
-                Key::Swatch => {
-                    fill_rounded(Rect::new(x + 2.0, mid - 5.0, key - 4.0, 10.0), 2.0, e.ink)
-                }
-            }
+            e.key.draw(x, mid, key, e.ink);
             let tx = x + key + TrendMetric::Spread.points() * 0.5;
             let name_room = (x + w - tx).max(0.0);
             let figure_w = e.figure.as_ref().map_or(0.0, |f| {
@@ -669,7 +683,9 @@ pub fn trend_chart(p: &Painter, vm: &TrendChartVm, rect: Rect) -> TrendResponse 
     for s in vm.series.iter().filter(|s| s.mark == TrendMark::Area) {
         let fill = with_alpha(s.ink, s.ink.a * Wash::Area.alpha());
         for pair in s.points.windows(2) {
-            if !(inside(pair[0][0]) || inside(pair[1][0])) {
+            if !(inside(pair[0][0]) || inside(pair[1][0]))
+                || !(pair[0][1].is_finite() && pair[1][1].is_finite())
+            {
                 continue;
             }
             let (a, b) = (pair[0], pair[1]);
@@ -701,6 +717,19 @@ pub fn trend_chart(p: &Painter, vm: &TrendChartVm, rect: Rect) -> TrendResponse 
                 TrendMetric::Line.points(),
                 s.ink,
             );
+        }
+    }
+    // Dots over everything, each ringed in the surface so a crowd stays countable.
+    for s in vm.series.iter().filter(|s| s.mark == TrendMark::Dots) {
+        let marker = TrendMetric::Marker.points();
+        for pt in s
+            .points
+            .iter()
+            .filter(|pt| inside(pt[0]) && pt[1].is_finite())
+        {
+            let (x, y) = (x_of(pt[0]), y_of(pt[1]));
+            draw_circle(x, y, marker + TrendMetric::Gap.points(), c.bg_secondary);
+            draw_circle(x, y, marker, s.ink);
         }
     }
     // The floor.
@@ -775,12 +804,7 @@ fn readout(
             );
             draw_circle(at.x, at.y, TrendMetric::Marker.points(), s.ink);
         }
-        let key = if s.mark.keyed_as_line() {
-            Key::Line
-        } else {
-            Key::Swatch
-        };
-        rows.push((s.ink, key, (vm.figure)(own[1]), s.name.to_string()));
+        rows.push((s.ink, s.mark.key(), (vm.figure)(own[1]), s.name.to_string()));
     }
     let heading = (vm.place)(x);
     let line = size + TrendMetric::Room.points();
@@ -831,10 +855,7 @@ fn readout(
             break;
         }
         let x0 = card.x + pad;
-        match k {
-            Key::Line => draw_line(x0, mid, x0 + key, mid, TrendMetric::Line.points(), ink),
-            Key::Swatch => fill_rounded(Rect::new(x0 + 2.0, mid - 4.0, key - 4.0, 8.0), 2.0, ink),
-        }
+        k.draw(x0, mid, key, ink);
         let vx = x0 + key + spread * 0.5;
         p.mono_mid(&value, vx, mid, size, c.text_primary);
         let nx = vx + value_w + spread * 0.6;
@@ -859,7 +880,10 @@ fn polyline(
     ink: Color,
 ) {
     for pair in points.windows(2) {
-        if !(inside(pair[0][0]) || inside(pair[1][0])) {
+        // A point without a value breaks the line: no segment reaches it.
+        if !(inside(pair[0][0]) || inside(pair[1][0]))
+            || !(pair[0][1].is_finite() && pair[1][1].is_finite())
+        {
             continue;
         }
         let (a, b) = (pair[0], pair[1]);
@@ -867,7 +891,7 @@ fn polyline(
     }
     // A joint where two segments meet, so a 2 pt line does not crack at a turn.
     for p in points.iter().skip(1).take(points.len().saturating_sub(2)) {
-        if inside(p[0]) {
+        if inside(p[0]) && p[1].is_finite() {
             draw_circle(x_of(p[0]), y_of(p[1]), weight * 0.5, ink);
         }
     }
@@ -876,6 +900,14 @@ fn polyline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gap_is_never_the_nearest_point() {
+        let points = [[0.0, 1.0], [1.0, f32::NAN], [3.0, 2.0]];
+        assert_eq!(nearest(&points, 1.1), Some([0.0, 1.0]));
+        assert_eq!(nearest(&points, 2.5), Some([3.0, 2.0]));
+        assert_eq!(nearest(&[[0.0, f32::NAN]], 0.0), None);
+    }
 
     #[test]
     fn ticks_are_clean_steps_that_reach_the_top() {
