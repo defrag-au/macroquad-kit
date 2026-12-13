@@ -167,29 +167,19 @@ enum Step {
 /// Robinhood Chain as a target: switched to, and added where the wallet does
 /// not know it.
 ///
-/// Every value is sourced, not remembered. The chain id is `chains`'
-/// verified one. The name, the native currency and the explorer are the
-/// community registry's (`ethereum-lists/chains`, `eip155-4663.json`), read on
-/// 2026-10-29. The two RPC endpoints are the ones `evm-chain-reader` records,
-/// each answering `eth_chainId` with `0x1237` on 2026-10-29; the explorer
-/// answered too. Should one stop answering, the registry is where its
-/// replacement is found, and `eth_chainId` is the check.
+/// The values are `chains`' (`EvmChain::params`), where each is recorded with
+/// its source — the community registry for the name, currency and explorer,
+/// and an `eth_chainId` answer for each endpoint — so a wallet is offered the
+/// same endpoints every other caller reads the chain through.
 pub fn robinhood_chain() -> ChainTarget {
-    ChainTarget {
-        chain_id: EvmChain::Robinhood.chain_id(),
-        add: Some(AddChain {
-            chain_name: "Robinhood Chain".to_string(),
-            rpc_urls: vec![
-                "https://rpc.mainnet.chain.robinhood.com".to_string(),
-                "https://robinhood-rpc.publicnode.com".to_string(),
-            ],
-            native_currency: NativeCurrency {
-                name: "Ether".to_string(),
-                symbol: "ETH".to_string(),
-                decimals: 18,
-            },
-            block_explorer_urls: vec!["https://robinhoodchain.blockscout.com".to_string()],
-        }),
+    match EvmChain::Robinhood.params() {
+        Some(params) => ChainTarget::of(params),
+        // Unreachable while `chains` records Robinhood; a switch with nothing
+        // to add is the safe degradation, never a guessed endpoint.
+        None => ChainTarget {
+            chain_id: EvmChain::Robinhood.chain_id(),
+            add: None,
+        },
     }
 }
 

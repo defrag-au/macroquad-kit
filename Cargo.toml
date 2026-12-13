@@ -62,6 +62,9 @@ cnft-holdings = { git = "https://github.com/defrag-au/shared-crates", rev = "f48
 image-core = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
 miniquad-platform = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
 wallet-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
+# EVM values and the prepared call, for `macroquad-wallet-flow`'s call driver.
+# Not at this rev yet: it lands with the next shared-crates bump.
+evm-core = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
 discord-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
 wallet-link-flow = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
 chain-heartbeat = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193", default-features = false }
@@ -108,21 +111,22 @@ quad-net = { git = "https://github.com/defrag-au/quad-net", rev = "edef26fb99599
 # partial block leaves one crate on the git rev and another on the working
 # tree, and the mismatch is a compile error somewhere unrelated.
 #
-# [patch."https://github.com/defrag-au/shared-crates"]
-# ui-theme = { path = "../shared-crates/ui/ui-theme" }
-# chains = { path = "../shared-crates/chains" }
-# perf-probe = { path = "../shared-crates/perf-probe" }
-# cnft-holdings = { path = "../shared-crates/cnft-holdings" }
-# image-core = { path = "../shared-crates/ui/image-core" }
-# miniquad-platform = { path = "../shared-crates/ui/miniquad-platform" }
-# wallet-miniquad = { path = "../shared-crates/ui/wallet-miniquad" }
-# discord-miniquad = { path = "../shared-crates/ui/discord-miniquad" }
-# wallet-link-flow = { path = "../shared-crates/services/wallet-link-flow" }
-# chain-heartbeat = { path = "../shared-crates/chain/chain-heartbeat" }
-# discord-auth = { path = "../shared-crates/discord-auth" }
-# arcade-core = { path = "../shared-crates/gaming/arcade-core" }
-# arcade-room = { path = "../shared-crates/gaming/arcade-room" }
-# scenegraph = { path = "../shared-crates/graphics/scenegraph" }
-# scenegraph-mq = { path = "../shared-crates/graphics/scenegraph-mq" }
-# sceneinput = { path = "../shared-crates/graphics/sceneinput" }
-# ui-flow = { path = "../shared-crates/ui/ui-flow" }
+[patch."https://github.com/defrag-au/shared-crates"]
+ui-theme = { path = "../shared-crates/ui/ui-theme" }
+chains = { path = "../shared-crates/chains" }
+perf-probe = { path = "../shared-crates/perf-probe" }
+cnft-holdings = { path = "../shared-crates/cnft-holdings" }
+image-core = { path = "../shared-crates/ui/image-core" }
+miniquad-platform = { path = "../shared-crates/ui/miniquad-platform" }
+wallet-miniquad = { path = "../shared-crates/ui/wallet-miniquad" }
+evm-core = { path = "../shared-crates/evm/evm-core" }
+discord-miniquad = { path = "../shared-crates/ui/discord-miniquad" }
+wallet-link-flow = { path = "../shared-crates/services/wallet-link-flow" }
+chain-heartbeat = { path = "../shared-crates/chain/chain-heartbeat" }
+discord-auth = { path = "../shared-crates/discord-auth" }
+arcade-core = { path = "../shared-crates/gaming/arcade-core" }
+arcade-room = { path = "../shared-crates/gaming/arcade-room" }
+scenegraph = { path = "../shared-crates/graphics/scenegraph" }
+scenegraph-mq = { path = "../shared-crates/graphics/scenegraph-mq" }
+sceneinput = { path = "../shared-crates/graphics/sceneinput" }
+ui-flow = { path = "../shared-crates/ui/ui-flow" }

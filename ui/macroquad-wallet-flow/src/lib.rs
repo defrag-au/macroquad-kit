@@ -50,6 +50,12 @@
 //! wallets' own icons; [`EvmHost`] does the same for EIP-6963 wallets. It
 //! sits beside [`WalletFlow::draw`] rather than replacing it.
 //!
+//! ## Sending on EVM
+//!
+//! [`CallDriver`] carries out an `evm_core` prepared call — a holder's token
+//! move, an owner's contract call — over the same bridge: the contract's
+//! checks, a dry run as the signer, the send, the receipt and a read-back.
+//!
 //! Keep it free of game logic and of I/O beyond the wallet bridge. The
 //! [`Bridge`] trait is the seam a soak drives with a fake wallet, so every
 //! stage is testable without a browser.
@@ -57,6 +63,7 @@
 pub mod cardano;
 pub mod connector;
 pub mod evm;
+pub mod evm_call;
 pub mod icons;
 pub mod midnight;
 
@@ -66,6 +73,7 @@ pub use evm::{
     AddChain, ChainTarget, EvmBridge, EvmHost, MiniquadEvmBridge, NativeCurrency, evm_account,
     robinhood_chain,
 };
+pub use evm_call::{CallDriver, EvmCallBridge};
 pub use macroquad_widgets::WalletState;
 use macroquad_widgets::{Painter, WalletAction, WalletConnectVm, WalletItem, wallet_connect};
 pub use midnight::{
