@@ -1273,6 +1273,8 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         Story::indicator("indicator · desk", IndicatorView::Chips, Width::Desk),
         Story::indicator("popover · phone", IndicatorView::Popover, Width::Phone),
         Story::indicator("popover · desk", IndicatorView::Popover, Width::Desk),
+        Story::indicator("steps · phone", IndicatorView::Steps, Width::Phone),
+        Story::indicator("steps · desk", IndicatorView::Steps, Width::Desk),
         Story::chart("trend chart · phone", Width::Phone),
         Story::chart("trend chart · desk", Width::Desk),
         Story::light("light · phone", Width::Phone),

@@ -37,6 +37,7 @@ mod pill;
 mod popover;
 mod quantity_stepper;
 mod radar;
+mod range_slider;
 mod route_graph;
 mod scroll;
 mod segmented;
@@ -44,6 +45,7 @@ mod slider;
 mod spider;
 mod spinner;
 mod squad_picker;
+mod steps;
 mod surface;
 mod trend_chart;
 mod wallet_connect;
@@ -137,6 +139,7 @@ pub use popover::{
 };
 pub use quantity_stepper::{QuantityStepperVm, StepperAction, StepperResponse, quantity_stepper};
 pub use radar::{Blip, RadarVm, behind_sweep, radar, sweep_bearing};
+pub use range_slider::{RangeSliderVm, SliderMarker, range_slider};
 pub use route_graph::{
     LegState, ROUTE_STRIP_H, RouteCard, RouteGraphVm, RouteMeter, RouteNode, route_graph,
     route_graph_height, route_strip,
@@ -156,6 +159,7 @@ pub use squad_picker::{
     SquadCandidate, SquadCommit, SquadPickerAction, SquadPickerResponse, SquadPickerVm,
     squad_picker,
 };
+pub use steps::{StepMetric, StepState, StepsAt, step_list, step_list_extent, step_track};
 pub use surface::{SURFACE_R, edge, surface};
 pub use theme::Theme;
 pub use trend_chart::{

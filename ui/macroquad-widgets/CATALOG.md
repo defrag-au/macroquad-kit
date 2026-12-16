@@ -8,7 +8,7 @@ Regenerate: `UPDATE_CATALOG=1 cargo test -p macroquad-widgets --test catalog`
 Note: these are MACROQUAD widgets. They cannot use wasm-bindgen, so they do not
 interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime pairs.
 
-44 widgets.
+46 widgets.
 
 | module | what it is |
 |---|---|
@@ -38,6 +38,7 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `price_chart` | `PriceChart` — a price over time as a step line, with the volume it traded split into buys and sells at the foot, a mark for each trade while there is room for one, the playhead, and a finger's scrub |
 | `quantity_stepper` | `QuantityStepper` molecule — `[−] [ n ] [+]`, clamped to `[min, max]` |
 | `radar` | `Radar` — a round scope: range rings, a turning sweep, blips that flare as the sweep passes and fade after, and an optional gauge arc around the rim |
+| `range_slider` | `RangeSlider` — pick a value anywhere in a range, in fine steps, with reference marks |
 | `rate_chart` | `RateChart` — what a stake earned a day over a campaign, as a step line: a flat run per rate, a riser where it changes, the stretch already earned filled, and the mean as a hairline across it |
 | `route_graph` | `RouteGraph` — an amount splitting across several routes and joining again: a source node fanning out through pipes as thick as each share, one card per route, then a sink node; and `route_strip`, the same split as one labelled bar |
 | `scroll` | `Scroll` — one scrolling container's offset, as a phone's lists move: the content follows a finger that drags it, coasts on after a flick and slows to a stop, and a wheel or trackpad moves it too |
@@ -49,6 +50,7 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `split_bar` | `SplitBar` — one horizontal bar split between two amounts, with a label at each end and a marker at the split |
 | `squad_picker` | Squad picker — choose N assets from a roster to deploy on a mission |
 | `stat_tiles` | `StatTiles` — a row of equal stat tiles: a figure over its caption, with an optional ADA mark, sharing one baseline and one width |
+| `steps` | `Steps` — where a reader is along a fixed sequence: a segmented track for a glance, and a list of the steps by name with a mark beside each, joined by a rail |
 | `surface` | `surface` — the raised panel every card and section of a page sits on: the secondary ground, one corner radius, and the theme's hairline drawn just inside the edge |
 | `token_header` | `TokenHeader` — a token's identity and replay controls on one line: a disc with its picture or its initial, the ticker, the venues it trades on, the mode chip, and the settings / speed / pause buttons |
 | `treemap` | `Treemap` — weights laid out as rectangles whose areas are proportional, by a kept tree of cuts that is built once and only re-weighted, then drawn with labels where they fit |

@@ -118,6 +118,10 @@
         span._v[key] = value;
         span.style[key] = value;
         stats.writes += 1;
+        // `font` is a shorthand: writing it resets line-height to `normal`. Forget the height
+        // written before, or a span whose face changes while its line height does not (a row
+        // going from bold to regular) keeps the browser's taller line and drops a few pixels.
+        if (key === 'font') delete span._v.lineHeight;
     }
 
     function makeSpan() {

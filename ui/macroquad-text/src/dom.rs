@@ -553,4 +553,11 @@ mod tests {
             "a press button must not take the finger"
         );
     }
+
+    /// The `font` shorthand resets `line-height`. A span whose face changes while its line
+    /// height does not must have the height written again, or it sits a few pixels low.
+    #[test]
+    fn writing_a_font_forgets_the_line_height_written_before() {
+        assert!(super::PLUGIN_JS.contains("if (key === 'font') delete span._v.lineHeight;"));
+    }
 }
