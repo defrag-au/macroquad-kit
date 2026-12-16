@@ -17,6 +17,9 @@
 //! - [`TextRendering`]: an app's still text snapped to whole device pixels
 //!   and its edges lifted, so it reads as crisply as a page's own
 //!   ([`set_text_rendering`]); macroquad's own placement for text that moves.
+//! - Emoji: the fonts have none, so each emoji in a run is a square picture,
+//!   drawn by the page's own emoji font on the web and as a faint box natively,
+//!   and measured as that square so layout leaves room for it.
 //! - [`report`]: every line drawn through here is recorded for a capture's
 //!   text report, so a reviewer reading it sees widget text and game text
 //!   alike.
@@ -27,6 +30,7 @@
 pub mod cover;
 mod crisp;
 pub mod dom;
+mod emoji;
 mod gate;
 mod layout;
 mod measure;

@@ -146,6 +146,15 @@ pub(crate) fn printable_ascii() -> impl Iterator<Item = char> {
 /// Whether the gate lets `text` through at atlas size `size`; records what is
 /// missing when it does not.
 pub(crate) fn admits(text: &str, font: Option<&Font>, size: u16) -> bool {
+    // Emoji are pictures, never the font's: asking for them would cache the
+    // font's missing-glyph box under every one.
+    let stripped;
+    let text = if crate::emoji::has_emoji(text) {
+        stripped = crate::emoji::text_only(text);
+        stripped.as_str()
+    } else {
+        text
+    };
     GATE.with_borrow_mut(|gate| {
         if !gate.on || gate.ungated > 0 {
             return true;

@@ -46,8 +46,8 @@ ui-theme = { workspace = true, features = ["macroquad"] }
 serde_json = { workspace = true }
 
 [build-dependencies]
-# Their `PLUGIN_JS`, stamped into `web/` for the app's page.
-wallet-miniquad = { workspace = true }
+# Its `PLUGIN_JS`, stamped into `web/` for the app's page. wallet-miniquad's
+# scripts are mq-bundle's to stage, from the linked crate.
 miniquad-platform = { workspace = true }
 # `PageScript::AppShell` and `stamp_scripts`: the app shell's page half, stamped
 # without compiling `macroquad-app` (and its native HTTP stack) for the host.

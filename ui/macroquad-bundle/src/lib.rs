@@ -35,11 +35,14 @@
 //!    imports it (sockets *or* HTTP — checking one half once shipped socket
 //!    clients without it), macroquad-text's text.js when the wasm imports
 //!    `mqtext_*` (the DOM text sink; inert unless the app registers its fonts),
-//!    then every `*.js` in `--web`: the crate's own
-//!    plugins, stamped by its `build.rs` from each plugin crate's `PLUGIN_JS`
-//!    (or `macroquad_gamekit::web::stamp`). Two scripts registering the same
-//!    miniquad plugin is an error: the page loads both, and the second silently
-//!    wins. The scripts go into one file named by its content,
+//!    wallet-miniquad's `wallet.js`, `evm.js` and `midnight.js` when the wasm
+//!    imports `wallet_*`, `evm_*` or `midnight_*` ([`WALLET_SCRIPTS`]), then
+//!    every `*.js` in `--web`: the crate's own plugins, stamped by its
+//!    `build.rs` from each plugin crate's `PLUGIN_JS` (or
+//!    `macroquad_gamekit::web::stamp`). A `--web` copy of a script staged here
+//!    is dropped with a warning when identical, refused when not. Two scripts
+//!    registering the same miniquad plugin is an error: the page loads both,
+//!    and the second silently wins. The scripts go into one file named by its content,
 //!    `runtime.<hash>.js`, each still run as its own script, in that order
 //!    ([`runtime`]): a cached script can never meet another build's wasm, and the
 //!    page makes one request for them, not nine. `--assets <dir>` replaces
@@ -205,6 +208,52 @@ fn field(text: &str, key: &str) -> Option<String> {
 /// Refuse two page scripts that register the same miniquad plugin: the page
 /// loads both, and the second wins with no error. A renamed page script left
 /// in the directory is the common cause.
+/// wallet-miniquad's page scripts: the prefix of every function each one
+/// provides, where it sits in the crate, and the name it is staged as. Staged
+/// by what the wasm imports, from the wallet-miniquad it links, so a client
+/// that adds a chain's wallet cannot ship without its script — and a script
+/// can never be a copy a build behind the wasm, which a `build.rs` stamp was
+/// whenever cargo did not re-run it.
+pub const WALLET_SCRIPTS: [(&str, &str, &str); 3] = [
+    ("wallet_", "js/wallet.js", "wallet.js"),
+    ("evm_", "js/evm.js", "evm.js"),
+    ("midnight_", "js/midnight.js", "midnight.js"),
+];
+
+/// Add the crate's own `--web` scripts after the ones the bundler staged.
+///
+/// A web script identical to one already staged is the stamp a `build.rs`
+/// wrote before the bundler staged that script itself: dropped, with a
+/// warning to stop writing it. One that differs and has a staged script's
+/// name is refused — it is a stale or mismatched copy, the silent failure
+/// staging from the linked crate exists to prevent. Returns the warnings.
+fn merge_web(
+    staged: &mut Vec<(String, String)>,
+    web: Vec<(String, String)>,
+    dir: &Path,
+) -> Result<Vec<String>, String> {
+    let mut warnings = Vec::new();
+    for (name, text) in web {
+        if let Some((ours, _)) = staged.iter().find(|(_, t)| *t == text) {
+            warnings.push(format!(
+                "{}/{name} is a copy of {ours}, which the bundler stages itself; stop stamping it \
+                 from build.rs",
+                dir.display()
+            ));
+            continue;
+        }
+        if staged.iter().any(|(n, _)| *n == name) {
+            return Err(format!(
+                "{} has its own {name}, which the bundler stages itself from the linked crate and \
+                 which differs from it; delete it (and the build.rs line that writes it)",
+                dir.display()
+            ));
+        }
+        staged.push((name, text));
+    }
+    Ok(warnings)
+}
+
 fn check_plugins(scripts: &[(String, String)]) -> Result<(), String> {
     let mut seen: Vec<(String, String)> = Vec::new();
     for (file, text) in scripts {
@@ -401,19 +450,20 @@ pub fn bundle(opts: &Options) -> Result<Bundle, String> {
     if wants_text {
         stage_crate_js("macroquad-text", "js/text.js", "text.js", true)?;
     }
-    if let Some(web) = &opts.web {
-        let scripts = scripts_in(web)?;
-        check_plugins(&scripts)?;
-        for (name, text) in scripts {
-            if staged.iter().any(|(n, _)| *n == name) {
-                return Err(format!(
-                    "{} has its own {name}, which the bundler stages itself; delete it",
-                    web.display()
-                ));
-            }
-            staged.push((name, text));
+    // wallet-miniquad's plugins, each by what the wasm imports from it. Not
+    // required: a prefix matched by a crate that is not wallet-miniquad stages
+    // nothing here, and step 6 names whatever is then unprovided.
+    for (prefix, rel, name) in WALLET_SCRIPTS {
+        if imports.iter().any(|i| i.name.starts_with(prefix)) {
+            stage_crate_js("wallet-miniquad", rel, name, false)?;
         }
     }
+    if let Some(web) = &opts.web {
+        for warning in merge_web(&mut staged, scripts_in(web)?, web)? {
+            eprintln!("⚠ {warning}");
+        }
+    }
+    check_plugins(&staged)?;
     // One file, named by its content: see [`runtime`].
     let runtime = runtime::runtime(&staged);
     let runtime_path = dest.join(&runtime.file);
@@ -659,6 +709,52 @@ mod tests {
             panic!("not a bundle")
         };
         assert_eq!(o.assets, Some(PathBuf::from("app/assets")));
+    }
+
+    fn script(name: &str, text: &str) -> (String, String) {
+        (name.to_string(), text.to_string())
+    }
+
+    #[test]
+    fn a_web_copy_of_a_staged_script_is_dropped_with_a_warning() {
+        let mut staged = vec![script("evm.js", "evm v6")];
+        let warnings = merge_web(
+            &mut staged,
+            vec![script("evm.js", "evm v6"), script("app.js", "app")],
+            Path::new("web"),
+        )
+        .expect("an identical copy is not an error");
+        assert_eq!(
+            staged,
+            [script("evm.js", "evm v6"), script("app.js", "app")]
+        );
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("web/evm.js"), "{}", warnings[0]);
+    }
+
+    #[test]
+    fn a_web_script_that_differs_from_a_staged_one_of_its_name_is_refused() {
+        let mut staged = vec![script("evm.js", "evm v6")];
+        let err = merge_web(
+            &mut staged,
+            vec![script("evm.js", "evm v5")],
+            Path::new("web"),
+        )
+        .expect_err("a stale copy");
+        assert!(err.contains("evm.js"), "{err}");
+    }
+
+    #[test]
+    fn every_wallet_script_is_staged_by_its_own_prefix() {
+        let prefixes: Vec<&str> = WALLET_SCRIPTS.iter().map(|(p, ..)| *p).collect();
+        for (i, a) in prefixes.iter().enumerate() {
+            for b in &prefixes[i + 1..] {
+                assert!(
+                    !a.starts_with(b) && !b.starts_with(a),
+                    "{a} and {b} overlap"
+                );
+            }
+        }
     }
 
     #[test]

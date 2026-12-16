@@ -88,6 +88,8 @@ pub fn rank_mark(p: &Painter, caption: Rect, s: &Standing) -> f32 {
     let size = p.size(TextSize::Sm);
     let ink = mix(c.text_muted, c.text_primary, s.strength());
     let mut w = match s.notable() {
+        // Nothing ranked (a collection without traits): no rank to show.
+        _ if s.total == 0 => 0.0,
         true => {
             p.text_in(&label, caption, size, ink, Align::End);
             p.measure(&label, size).width

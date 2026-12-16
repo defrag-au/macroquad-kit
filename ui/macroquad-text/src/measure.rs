@@ -3,6 +3,7 @@
 
 use macroquad::prelude::*;
 
+use crate::emoji::{self, Piece};
 use crate::gate::{admits, printable_ascii};
 use crate::raster::{MEASURE_SCALE, atlas_size, draw_raster, raster};
 use crate::style::TextStyle;
@@ -74,8 +75,37 @@ pub fn measure_run(text: &str, style: &TextStyle, pixel_scale: f32) -> TextDimen
 }
 
 /// Measure through macroquad, unless the glyph gate is holding these glyphs
-/// back: then an estimate, so measuring never caches mid-frame.
+/// back: then an estimate, so measuring never caches mid-frame. An emoji is
+/// its picture's square, not the font's missing-glyph box.
 fn gated(text: &str, style: &TextStyle, font_size: u16, scale: f32) -> TextDimensions {
+    if !emoji::has_emoji(text) {
+        return gated_text(text, style, font_size, scale);
+    }
+    let (above, below) = emoji::extent(style.size);
+    let mut dims = TextDimensions {
+        width: 0.0,
+        height: 0.0,
+        offset_y: 0.0,
+    };
+    for piece in emoji::pieces(text) {
+        let d = match piece {
+            Piece::Text(t) => gated_text(t, style, font_size, scale),
+            Piece::Emoji(_) => TextDimensions {
+                width: emoji::advance(style.size),
+                height: above + below,
+                offset_y: above,
+            },
+        };
+        let deepest = (dims.height - dims.offset_y).max(d.height - d.offset_y);
+        dims.width += d.width;
+        dims.offset_y = dims.offset_y.max(d.offset_y);
+        dims.height = dims.offset_y + deepest;
+    }
+    dims
+}
+
+/// [`gated`] for a run with no emoji in it.
+fn gated_text(text: &str, style: &TextStyle, font_size: u16, scale: f32) -> TextDimensions {
     let size = atlas_size(font_size, screen_dpi_scale());
     if admits(text, style.font.as_ref(), size) {
         measure_text(text, style.font.as_ref(), font_size, scale)

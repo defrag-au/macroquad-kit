@@ -7,6 +7,8 @@
 //! itself to its chips before it opens.
 
 use macroquad::prelude::*;
+use macroquad_gamekit::wallet_modal::ChainFamily;
+use macroquad_gamekit::{chain_mark, chain_tint};
 use macroquad_widgets::{Align, Painter, fill_rounded, stroke_rounded, theme::with_alpha};
 use ui_theme::TextSize;
 
@@ -26,6 +28,10 @@ pub struct Chip<'a> {
     /// A count after the label, muted: how many match.
     pub count: Option<&'a str>,
     pub glyph: Option<Glyph>,
+    /// The chain the chip stands for (a wallet's), as its mark in the
+    /// chain's tint. Kept while selected, in place of the check: the fill
+    /// says selected, and the mark is what tells two wallets apart.
+    pub chain: Option<ChainFamily>,
 }
 
 impl<'a> Chip<'a> {
@@ -35,7 +41,13 @@ impl<'a> Chip<'a> {
             selected,
             count: None,
             glyph: None,
+            chain: None,
         }
+    }
+
+    pub fn chain(mut self, family: ChainFamily) -> Self {
+        self.chain = Some(family);
+        self
     }
 
     pub fn count(mut self, count: &'a str) -> Self {
@@ -71,7 +83,7 @@ pub fn chip_layout(p: &Painter, origin: Vec2, width: f32, chips: &[Chip]) -> (Ve
         if let Some(n) = chip.count {
             w += p.measure_mono(n, p.size(TextSize::Sm)).width + 6.0;
         }
-        if chip.glyph.is_some() || chip.selected {
+        if chip.glyph.is_some() || chip.selected || chip.chain.is_some() {
             w += 20.0;
         }
         let w = w.min(width);
@@ -123,7 +135,11 @@ pub fn chip_row(p: &Painter, origin: Vec2, width: f32, chips: &[Chip]) -> ChipRo
         } else {
             chip.glyph
         };
-        if let Some(g) = lead {
+        if let Some(family) = chip.chain {
+            let tint = chain_tint(&p.theme, family);
+            chain_mark(family, vec2(x + 4.0, r.center().y), 14.0, tint);
+            x += 16.0;
+        } else if let Some(g) = lead {
             let gr = Rect::new(x - 4.0, r.center().y - 8.0, 16.0, 16.0);
             draw_glyph(g, gr, if chip.selected { c.accent } else { ink });
             x += 16.0;

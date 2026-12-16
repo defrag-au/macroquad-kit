@@ -31,6 +31,7 @@
 //! [`CallDriver::restart`] reads the contract again, which is how a slow
 //! transaction is told apart from a dropped one.
 
+use evm_core::batch::SendCalls;
 use evm_core::prepared::{Effect, Event, Phase, Slot};
 use evm_core::{Address, HexData, PreparedCall, Run, TransactionRequest, TxHash};
 use wallet_miniquad::evm;
@@ -51,6 +52,13 @@ pub trait EvmCallBridge {
     fn call(&mut self, request: &TransactionRequest) -> ReqId;
     /// `eth_getTransactionReceipt`; on ok, the receipt's JSON or `null`.
     fn transaction_receipt(&mut self, tx: &TxHash) -> ReqId;
+    /// EIP-5792 `wallet_getCapabilities`; on ok, the capabilities' JSON. A
+    /// wallet without the method fails it.
+    fn capabilities(&mut self, account: &Address, chain_id: u64) -> ReqId;
+    /// EIP-5792 `wallet_sendCalls`; on ok, the batch's id as JSON.
+    fn send_calls(&mut self, calls: &SendCalls) -> ReqId;
+    /// EIP-5792 `wallet_getCallsStatus`; on ok, the status's JSON.
+    fn calls_status(&mut self, id: &str) -> ReqId;
     fn poll(&mut self, req: ReqId) -> PollResultDetailed;
     fn cancel(&mut self, req: ReqId);
 }
@@ -64,6 +72,15 @@ impl EvmCallBridge for MiniquadEvmBridge {
     }
     fn transaction_receipt(&mut self, tx: &TxHash) -> ReqId {
         evm::transaction_receipt(tx)
+    }
+    fn capabilities(&mut self, account: &Address, chain_id: u64) -> ReqId {
+        evm::capabilities(account, chain_id)
+    }
+    fn send_calls(&mut self, calls: &SendCalls) -> ReqId {
+        evm::send_calls(calls)
+    }
+    fn calls_status(&mut self, id: &str) -> ReqId {
+        evm::calls_status(id)
     }
     fn poll(&mut self, req: ReqId) -> PollResultDetailed {
         evm::poll(req)
@@ -358,6 +375,16 @@ mod tests {
             let data = self.receipt.clone().unwrap_or_else(|| "null".into());
             self.answers.insert(id.0, PollResultDetailed::Ok { data });
             id
+        }
+        // A driver carries one call: it never batches.
+        fn capabilities(&mut self, _account: &Address, _chain_id: u64) -> ReqId {
+            unreachable!("a CallDriver does not ask for capabilities")
+        }
+        fn send_calls(&mut self, _calls: &SendCalls) -> ReqId {
+            unreachable!("a CallDriver does not send batches")
+        }
+        fn calls_status(&mut self, _id: &str) -> ReqId {
+            unreachable!("a CallDriver does not read batches")
         }
         fn poll(&mut self, req: ReqId) -> PollResultDetailed {
             self.answers

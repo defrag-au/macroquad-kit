@@ -16,6 +16,9 @@ description = "Text for every macroquad surface: exact-size, DPI-correct runs, r
 
 [dependencies]
 macroquad = "0.4"
+# Grapheme clusters, so an emoji sequence (a flag, a skin tone, a family joined
+# by ZWJs) is measured and drawn as one picture. Pure Rust, no dependencies.
+unicode-segmentation = "1.13"
 
 # The DOM text sink's plugin bridge (`dom`): a JsObject string and buffer, no
 # wasm-bindgen.

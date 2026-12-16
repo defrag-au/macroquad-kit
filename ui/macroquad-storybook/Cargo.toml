@@ -64,9 +64,9 @@ miniquad-platform = { workspace = true }
 wallet-miniquad = { workspace = true }
 
 [build-dependencies]
-# Their `PLUGIN_JS`, stamped into `web/` so the page loads the plugin the wasm
-# was linked against.
-wallet-miniquad = { workspace = true }
+# Its `PLUGIN_JS`, stamped into `web/` so the page loads the plugin the wasm
+# was linked against. wallet-miniquad's scripts are mq-bundle's to stage, from
+# the linked crate.
 miniquad-platform = { workspace = true }
 # The app shell's page script (`PageScript::AppShell`), stamped the same way.
 macroquad-gamekit = { path = "../../gaming/macroquad-gamekit" }

@@ -73,10 +73,10 @@ mod imp {
     }
 
     /// Plugin handshake for gl.js: the page script's `version` must match.
-    /// 2: presses (`P` records) and the `h` family flag.
+    /// 2: presses (`P` records) and the `h` family flag. 3: `mqtext_emoji`.
     #[unsafe(no_mangle)]
     extern "C" fn mqtext_crate_version() -> u32 {
-        2
+        3
     }
 
     /// A press a widget offered this frame, in canvas fractions.
@@ -540,7 +540,11 @@ mod tests {
     fn the_page_script_is_the_version_that_reads_presses() {
         let js = super::PLUGIN_JS;
         assert!(
-            js.contains("miniquad_add_plugin({ register_plugin, version: 2, name: 'mqtext' });")
+            js.contains("miniquad_add_plugin({ register_plugin, version: 3, name: 'mqtext' });")
+        );
+        assert!(
+            js.contains("importObject.env.mqtext_emoji = mqtext_emoji;"),
+            "the emoji pictures are drawn by the page"
         );
         assert!(js.contains("if (f[0] === 'P')"), "press records unread");
         assert!(js.contains("f[5][1] === 'h'"), "the name flag unread");
