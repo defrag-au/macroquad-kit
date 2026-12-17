@@ -97,7 +97,7 @@ pub use block_train::{
     BlockTrainVm, DEFAULT_SETTLED_DEPTH, RiderDepth, RiderState, TrainResponse, TrainRider,
     TrainState, block_train, rider_depth, riders,
 };
-pub use button::{Button, ButtonVariant};
+pub use button::{Button, ButtonShape, ButtonVariant, MIN_LABEL_SCALE};
 pub use callout::{CalloutTone, CalloutVm, callout, tone_ink};
 pub use choice_stepper::{ChoiceStepperVm, choice_stepper};
 pub use detail_sheet::{

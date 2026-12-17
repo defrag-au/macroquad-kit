@@ -15,7 +15,7 @@ interchange with `egui-widgets` — see the shared-crates CLAUDE.md on runtime p
 | `assets` | Loading external resources with progress, the way a game boots |
 | `block_pulse` | `BlockPulse` — the chain's heartbeat on one line: a dot that pops on each new block, a ring filling towards "a block has probably landed", and the time since the last one |
 | `block_train` | `BlockTrain` — recent blocks spaced by real time, with the wait since the last one growing at the right edge |
-| `button` | `Button` atom — a rounded, accent button with idle / hover / pressed / disabled states and three weights (filled / tonal / ghost) |
+| `button` | `Button` atom — a rounded, accent button with idle / hover / pressed / disabled states and four weights (filled / tonal / outline / ghost) |
 | `callout` | `Callout` — one sentence about what just happened, in the colour that says how it went, with an optional action at its end |
 | `change_chip` | `ChangeChip` — a price's change as an arrow and a signed percentage, with the stretch it is measured over under it |
 | `choice_stepper` | `ChoiceStepper` molecule — `LABEL  [‹] value [›]`, for picking one of a list too long for a row of buttons |
