@@ -41,6 +41,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -216,6 +222,16 @@ checksum = "4ff2a8126fff0f8c839080d619675a585e61720bb12d2baceae45769fd66f155"
 dependencies = [
  "find-msvc-tools",
  "shlex",
+]
+
+[[package]]
+name = "cel-miniquad"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kit-mesh",
+ "kit-parts",
+ "macroquad",
 ]
 
 [[package]]
@@ -1050,6 +1066,18 @@ checksum = "7507624b29483431c0ba2d82aece8ca6cdba9382bff4ddd0f7490560c056098d"
 dependencies = [
  "winapi 0.2.8",
  "winapi-build",
+]
+
+[[package]]
+name = "kit-mesh"
+version = "0.1.0"
+
+[[package]]
+name = "kit-parts"
+version = "0.1.0"
+dependencies = [
+ "kit-mesh",
+ "serde",
 ]
 
 [[package]]

@@ -5,6 +5,7 @@ members = [
     "gaming/arcade-room-quad",
     "gaming/macroquad-gamekit",
     "gaming/sprite-view",
+    "graphics/cel-miniquad",
     "graphics/scene-pane",
     "ui/image-miniquad",
     "ui/jobs",
