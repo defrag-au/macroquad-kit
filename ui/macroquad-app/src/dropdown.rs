@@ -7,7 +7,9 @@
 //! screen draws after the trigger: [`Dropdown::trigger`] where the control
 //! sits in the layout, and [`Dropdown::menu`] last. While the menu is open
 //! every tap is the dropdown's: the host withholds it from what is under the
-//! menu with [`Dropdown::takes`], and its wheel with [`Dropdown::covers`].
+//! menu with [`Dropdown::takes`], and its scrolling — the wheel and a drag,
+//! over the menu or not — with [`Dropdown::page_input`]: the open menu is the
+//! focused control, and nothing under it moves until it is closed.
 //!
 //! ```ignore
 //! // In the layout:
@@ -81,8 +83,19 @@ impl Dropdown {
         self.open && tap.is_some()
     }
 
-    /// Whether the open menu is over `at`: a page under it should not take
-    /// the wheel there.
+    /// The scrolling the page under the dropdown gets this frame: all of
+    /// `input` while the menu is shut, none while it is open — wherever the
+    /// pointer is. Only covering the menu's own rect let the wheel beside it
+    /// (or in the frame it opened, before it was placed) scroll the page.
+    pub fn page_input(&self, input: &ScrollInput) -> ScrollInput {
+        match self.open {
+            true => ScrollInput::none(),
+            false => *input,
+        }
+    }
+
+    /// Whether the open menu is over `at`: what is under it there should not
+    /// light up under the pointer.
     pub fn covers(&self, at: Vec2) -> bool {
         self.placed.is_some_and(|r| r.contains(at))
     }
@@ -288,5 +301,21 @@ mod tests {
         d.close();
         assert!(!d.takes(tap));
         assert!(!d.covers(vec2(10.0, 10.0)));
+    }
+
+    #[test]
+    fn an_open_menu_keeps_all_the_scrolling_from_the_page() {
+        let input = ScrollInput {
+            wheel: vec2(0.0, 40.0),
+            drag: Some(vec2(5.0, 5.0)),
+            ..ScrollInput::none()
+        };
+        let mut d = Dropdown::new();
+        assert_eq!(d.page_input(&input), input);
+        // Open but not yet placed (the frame it opens), and the pointer nowhere near it.
+        d.open();
+        assert_eq!(d.page_input(&input), ScrollInput::none());
+        d.close();
+        assert_eq!(d.page_input(&input), input);
     }
 }

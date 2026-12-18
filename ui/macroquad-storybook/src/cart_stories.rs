@@ -11,7 +11,7 @@
 
 use macroquad::prelude::*;
 use macroquad_gamekit::cart::{
-    Cart, CartAction, CartRow, CartStage, CartTone, CartTotal, CartVm, cart_button,
+    Cart, CartAction, CartClear, CartRow, CartStage, CartTone, CartTotal, CartVm, cart_button,
 };
 use macroquad_widgets::{Gesture, Painter, ScrollInput, TextSize};
 
@@ -174,6 +174,10 @@ impl CartStory {
             blocker: (self.view == CartView::Blocked)
                 .then(|| "Connect a wallet to buy.".to_string()),
             empty: "Nothing in the cart yet. Tap a Perp for sale, then Add to cart.".into(),
+            clear: Some(CartClear {
+                offer: "Clear all".into(),
+                confirm: format!("Clear {n}?"),
+            }),
         }
     }
 
@@ -237,6 +241,7 @@ impl CartStory {
     fn act(&mut self, action: CartAction) {
         match action {
             CartAction::Remove(id) => self.rows.retain(|&i| FOR_SALE[i].0 != id),
+            CartAction::Clear => self.rows.clear(),
             CartAction::Close => self.cart.close(),
             CartAction::Go if self.view == CartView::Live => {
                 self.running = Some(0.0);

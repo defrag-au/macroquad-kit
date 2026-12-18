@@ -52,7 +52,7 @@ use route_stories::RouteStory;
 use text_stories::{TextStory, TextView, Width};
 use trading_stories::{TradingStory, TradingView};
 use ui_theme::{TextSize, Token};
-use wallet_modal_stories::{ModalView, Preset, WalletModalStory};
+use wallet_modal_stories::{DockPreset, ModalView, Preset, WalletModalStory};
 
 const SIDEBAR_W: f32 = 210.0;
 /// Where a story begins, left of the sidebar.
@@ -850,6 +850,25 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         phone("phone · real wallets", ModalView::Real),
         modal("walkthrough", ModalView::Walkthrough),
         modal("button · states", ModalView::Buttons),
+        // Every chain's wallet in one pill, and the menu under it.
+        modal("dock · states", ModalView::DockStates),
+        modal(
+            "dock · two wallets",
+            ModalView::Dock(DockPreset::TwoConnected),
+        ),
+        modal(
+            "dock · wrong network",
+            ModalView::Dock(DockPreset::WrongNetwork),
+        ),
+        modal("dock · nothing", ModalView::Dock(DockPreset::Nothing)),
+        phone(
+            "phone · dock · two wallets",
+            ModalView::Dock(DockPreset::TwoConnected),
+        ),
+        phone(
+            "phone · dock · wrong network",
+            ModalView::Dock(DockPreset::WrongNetwork),
+        ),
         modal("chains", ModalView::Step(Preset::Chains)),
         modal("wallets", ModalView::Step(Preset::Wallets)),
         modal("no wallets", ModalView::Step(Preset::NoWallets)),

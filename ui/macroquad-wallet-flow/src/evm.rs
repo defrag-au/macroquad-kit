@@ -255,6 +255,40 @@ impl<B: EvmBridge> EvmHost<B> {
         self
     }
 
+    /// Change the chain a connect has to end on, or lift it: for an app that
+    /// keeps one host while the reader moves between collections on different
+    /// chains. A no-op when nothing changes, so it may be called every frame.
+    ///
+    /// Never asks the wallet anything, as a reconnect on load does not. A
+    /// connected wallet that is not on `target` becomes the wrong-chain fault,
+    /// for the reader to put right; one that was on the wrong chain and now is
+    /// not is connected again.
+    pub fn set_chain(&mut self, target: Option<ChainTarget>) {
+        if self.target == target {
+            return;
+        }
+        self.target = target;
+        // A connect under way reads the target when its chain arrives.
+        if !matches!(self.step, Step::Idle) {
+            return;
+        }
+        let Some(wallet) = self.connection.wallet().map(str::to_string) else {
+            return;
+        };
+        match (self.connection.is_connected(), self.wrong_chain) {
+            (true, _) if !self.on_target() => self.fault_wrong_chain(wallet),
+            (_, true) => {
+                // A failed connection takes no answer until it is asked again.
+                self.feed(&ConnectionEvent::Ask(wallet.clone()));
+                match self.on_target() {
+                    true => self.connected(wallet),
+                    false => self.fault_wrong_chain(wallet),
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Advance the reads, the wallet's own reports and the icons.
     fn advance(&mut self) {
         self.since_list += 1;
@@ -540,7 +574,7 @@ impl<B: EvmBridge> EvmHost<B> {
             .as_ref()
             .map_or_else(String::new, |t| chain_name(t.chain_id));
         let message = format!(
-            "{name} is on {on}, and this game plays on {want}. Switch to {want} in {name}, then try again."
+            "{name} is on {on}, and {want} is needed here. Switch to {want} in {name}, then try again."
         );
         self.feed(&ConnectionEvent::Faulted { wallet, message });
     }
@@ -811,6 +845,29 @@ mod tests {
         for _ in 0..frames {
             host.poll();
         }
+    }
+
+    /// One host across collections on different chains: the wallet stays the
+    /// wallet, and only whether it can be used here changes. Nothing is asked
+    /// of it on the way.
+    #[test]
+    fn moving_to_another_chain_never_asks_and_moving_back_reconnects() {
+        let mut bridge = fake();
+        bridge.accounts.push_back(ok(&address()));
+        bridge.chains.push_back(ok("0x1"));
+        let mut host = EvmHost::with_bridge(bridge);
+        connect(&mut host);
+        run(&mut host, 2);
+        assert!(host.connection().is_connected());
+
+        host.set_chain(Some(robinhood_chain()));
+        assert!(matches!(host.phase(), ChainPhase::Failed { .. }));
+        assert_eq!(host.reported_address(), Some(address().as_str()));
+
+        host.set_chain(None);
+        assert!(host.connection().is_connected());
+        assert_eq!(host.bridge.asked.len(), 1, "no reconnect");
+        assert!(host.bridge.switched_to.is_empty(), "no dialog");
     }
 
     /// Once settled, a frame where nothing moved reports no change.

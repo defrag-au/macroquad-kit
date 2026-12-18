@@ -96,6 +96,7 @@ pub mod video;
 pub mod viewer;
 pub mod wall;
 pub mod wallet_connection;
+pub mod wallet_dock;
 pub mod wallet_modal;
 pub mod web;
 
@@ -148,6 +149,7 @@ pub use thumbs::{Finger, StickShown, ThumbFrame, Thumbs};
 pub use tween::{Animated, Lerp};
 pub use wall::{Wall, WallStyle};
 pub use wallet_connection::{Connection, ConnectionEvent};
+pub use wallet_dock::{DockAction, DockForm, DockName, WalletDock, WalletDockMenu};
 pub use wallet_modal::{
     Account, AccountDetail, ChainOption, ChainPhase, DetailKind, ProofWords, SignInPhase, Support,
     WalletModal, WalletModalAction, WalletModalVm, WalletOption, chain_mark, chain_tint,

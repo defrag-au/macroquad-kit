@@ -294,18 +294,21 @@ impl TextArea {
         let caret_h = size * 1.2;
         self.caret_rect = Rect::new(caret_x.min(inner.right() - 1.5), caret_y, 1.5, caret_h);
 
+        // Under a modal the page's element would sit over it and take its taps.
         #[cfg(target_arch = "wasm32")]
-        page::zone(page::Zone {
-            id: self.id,
-            frac: keyboard.fractions(inner),
-            value: &self.value,
-            placeholder: spec.placeholder,
-            kind: spec.kind.code(),
-            font: size * keyboard.unit(),
-            color: &crate::css_rgba(c.text_primary),
-            multiline: true,
-            max_len: u32::try_from(spec.max_len.unwrap_or(0)).unwrap_or(u32::MAX),
-        });
+        if p.pressable() {
+            page::zone(page::Zone {
+                id: self.id,
+                frac: keyboard.fractions(inner),
+                value: &self.value,
+                placeholder: spec.placeholder,
+                kind: spec.kind.code(),
+                font: size * keyboard.unit(),
+                color: &crate::css_rgba(c.text_primary),
+                multiline: true,
+                max_len: u32::try_from(spec.max_len.unwrap_or(0)).unwrap_or(u32::MAX),
+            });
+        }
 
         fill_rounded(widget, 12.0, c.bg_secondary);
         if editing {

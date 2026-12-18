@@ -2885,7 +2885,7 @@ fn wallet_glyph(r: Rect, color: Color, under: Color) {
 }
 
 /// `>` (dir 1) or `<` (dir −1), `size` from point to tail.
-fn chevron(at: Vec2, size: f32, dir: f32, color: Color) {
+pub(crate) fn chevron(at: Vec2, size: f32, dir: f32, color: Color) {
     let tip = at + vec2(size * 0.5 * dir, 0.0);
     let tail = at.x - size * 0.5 * dir;
     draw_line(tail, at.y - size, tip.x, tip.y, 2.0, color);
@@ -2987,7 +2987,7 @@ fn truncate_middle(s: &str, prefix: usize, suffix: usize) -> String {
 /// else its [`ID_HEAD`]…[`ID_TAIL`] elision. Only where even that does not
 /// fit — the button at a phone's width — does it cut closer, still keeping
 /// both ends rather than losing the tail to a second ellipsis.
-fn fit_address(p: &Painter, address: &str, size: f32, w: f32) -> String {
+pub(crate) fn fit_address(p: &Painter, address: &str, size: f32, w: f32) -> String {
     if p.measure_mono(address, size).width <= w {
         return address.to_string();
     }
@@ -3002,7 +3002,7 @@ fn fit_address(p: &Painter, address: &str, size: f32, w: f32) -> String {
 
 /// `s` broken into at most `max_lines` lines that fit `w`, at word boundaries;
 /// a message that still does not fit is cut at its last line.
-fn wrap(p: &Painter, s: &str, size: f32, w: f32, max_lines: usize) -> Vec<String> {
+pub(crate) fn wrap(p: &Painter, s: &str, size: f32, w: f32, max_lines: usize) -> Vec<String> {
     let words: Vec<&str> = s.split_whitespace().collect();
     let mut out: Vec<String> = Vec::new();
     let mut i = 0;
@@ -3028,7 +3028,7 @@ fn wrap(p: &Painter, s: &str, size: f32, w: f32, max_lines: usize) -> Vec<String
     out
 }
 
-fn alpha(c: Color, a: f32) -> Color {
+pub(crate) fn alpha(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a.clamp(0.0, 1.0))
 }
 

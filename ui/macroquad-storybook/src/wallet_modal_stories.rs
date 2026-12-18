@@ -58,6 +58,7 @@ use std::rc::Rc;
 use macroquad::prelude::*;
 use macroquad_gamekit::paint::{Gradient, fill_gradient};
 use macroquad_gamekit::wallet_connection::{Connection, ConnectionEvent};
+use macroquad_gamekit::wallet_dock::{DockForm, DockName, WalletDock, WalletDockMenu};
 use macroquad_gamekit::wallet_modal::{
     Account, ChainFamily, ChainOption, SignInPhase, WalletModalAction, WalletOption, wallet_button,
 };
@@ -101,7 +102,26 @@ pub enum ModalView {
     /// Connect, then sign in; Vespr refuses to sign and Typhon's signature is
     /// not accepted, as they do for connecting.
     SignIn,
+    /// The dock's pill in each of its states, with names and without.
+    DockStates,
+    /// The dock in a bar with its menu open, live: connect, retry and copy
+    /// work against the fake chains.
+    Dock(DockPreset),
 }
+
+/// The state a dock story opens at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DockPreset {
+    Nothing,
+    /// Cardano by its handle and EVM by the name the host gave it.
+    TwoConnected,
+    /// Cardano connected, and an EVM wallet on another network.
+    WrongNetwork,
+}
+
+/// What a real `EvmHost` says of a wallet on another chain than the site's.
+const WRONG_NETWORK: &str = "Rabby is on Ethereum Mainnet, and Robinhood Chain is needed here. \
+     Switch to Robinhood Chain in Rabby, then try again.";
 
 /// The state a step story opens at.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -482,6 +502,31 @@ fn preset(preset: Preset, clock: &Clock, icon: Option<Texture2D>) -> WalletConne
     connector
 }
 
+/// A rabby that failed for being on another network.
+fn elsewhere(clock: &Clock) -> FakeChain {
+    FakeChain::evm(clock).after(&[
+        ConnectionEvent::Ask("io.rabby".into()),
+        ConnectionEvent::Faulted {
+            wallet: "io.rabby".into(),
+            message: WRONG_NETWORK.into(),
+        },
+    ])
+}
+
+/// The connector a dock story opens at.
+fn dock_preset(preset: DockPreset, clock: &Clock, icon: Option<Texture2D>) -> WalletConnector {
+    let cardano = FakeChain::cardano(clock, icon);
+    let eternl = |cardano: FakeChain| cardano.connected("eternl", cardano_fixture(Some(HANDLE)));
+    match preset {
+        DockPreset::Nothing => roadmap(cardano, FakeChain::evm(clock)),
+        DockPreset::TwoConnected => roadmap(
+            eternl(cardano),
+            FakeChain::evm(clock).connected("io.rabby", evm_fixture(None)),
+        ),
+        DockPreset::WrongNetwork => roadmap(eternl(cardano), elsewhere(clock)),
+    }
+}
+
 /// A Cardano-only site that signs in, as the staking site is.
 fn signs_in(cardano: FakeChain) -> WalletConnector {
     WalletConnector::new()
@@ -528,6 +573,10 @@ fn gallery(clock: &Clock) -> Vec<(&'static str, WalletConnector)> {
         ("Cardano connected", roadmap(eternl(), evm())),
         ("EVM connected", roadmap(cardano(), rabby())),
         ("two chains connected", roadmap(eternl(), rabby())),
+        (
+            "EVM on another network",
+            roadmap(eternl(), elsewhere(clock)),
+        ),
     ]
 }
 
@@ -540,6 +589,8 @@ pub struct WalletModalStory {
     clock: Clock,
     /// The connector, as a game holds one.
     connector: WalletConnector,
+    /// The dock stories' menu.
+    menu: WalletDockMenu,
     /// The button gallery's connectors, one per state.
     gallery: Vec<(&'static str, WalletConnector)>,
     /// Seconds into the walkthrough's loop.
@@ -573,24 +624,29 @@ impl WalletModalStory {
                 connector
             }
             // Made on first draw, not here.
-            ModalView::Real | ModalView::Buttons => WalletConnector::new(),
+            ModalView::Real | ModalView::Buttons | ModalView::DockStates => WalletConnector::new(),
+            ModalView::Dock(at) => dock_preset(at, &clock, icon.clone()),
             ModalView::SignIn => signs_in(FakeChain::cardano(&clock, icon.clone())),
             ModalView::Live | ModalView::Walkthrough => roadmap(
                 FakeChain::cardano(&clock, icon.clone()),
                 FakeChain::evm(&clock),
             ),
         };
-        let gallery = if view == ModalView::Buttons {
-            gallery(&clock)
-        } else {
-            Vec::new()
+        let gallery = match view {
+            ModalView::Buttons | ModalView::DockStates => gallery(&clock),
+            _ => Vec::new(),
         };
+        let mut menu = WalletDockMenu::new();
+        if matches!(view, ModalView::Dock(_)) {
+            menu.open();
+        }
         Self {
             view,
             phone,
             icon,
             clock,
             connector,
+            menu,
             gallery,
             t: 0.0,
             cue: 0,
@@ -671,6 +727,8 @@ impl WalletModalStory {
         backdrop(p, stage);
         match self.view {
             ModalView::Buttons => self.buttons(p, stage),
+            ModalView::DockStates => self.docks(p, stage),
+            ModalView::Dock(_) => self.dock(p, stage, dt),
             _ => self.flow(p, stage, dt),
         }
         if !self.last.is_empty() {
@@ -720,6 +778,66 @@ impl WalletModalStory {
         }
         if self.view == ModalView::SignIn {
             self.play_site(action.as_ref());
+        }
+    }
+
+    /// The dock at the end of a bar, its menu under it and the modal over
+    /// both, as an app holds them.
+    fn dock(&mut self, p: &Painter, stage: Rect, dt: f32) {
+        self.clock.set(self.clock.get() + dt);
+        self.connector.poll();
+        let names = match self.view {
+            ModalView::Dock(DockPreset::TwoConnected) => vec![DockName {
+                family: ChainFamily::Evm,
+                name: "Main vault".into(),
+            }],
+            _ => Vec::new(),
+        };
+        let form = match self.phone {
+            true => DockForm::Marks,
+            false => DockForm::Named,
+        };
+        // Under the modal, or under the menu, the bar and the page take no tap.
+        let inert = p.untapped();
+        let over = match self.connector.is_visible() {
+            true => &inert,
+            false => p,
+        };
+        let dock = WalletDock::new(self.connector.vm())
+            .names(&names)
+            .form(form);
+        let w = dock.width(p);
+        let at = Rect::new(stage.right() - w - 16.0, stage.y + 16.0, w, 44.0);
+        if dock.show(over, at, self.menu.is_open()) {
+            self.menu.toggle();
+        }
+        let action = self
+            .menu
+            .show(over, self.connector.vm(), &names, at, stage, dt);
+        if let Some(action) = action {
+            self.last = format!("dock: {action:?}");
+            self.connector.dock(action);
+        }
+        self.connector.draw(p, stage, dt);
+    }
+
+    /// The dock's pill in each state, named and as marks alone.
+    fn docks(&mut self, p: &Painter, stage: Rect) {
+        let c = p.theme.color;
+        let x = stage.x + 24.0;
+        let mut y = stage.y + 84.0;
+        for (label, connector) in &self.gallery {
+            p.text_mid(label, x, y + 22.0, p.size(TextSize::Md), c.text_muted);
+            let mut at = x + 190.0;
+            for form in [DockForm::Marks, DockForm::Named] {
+                let dock = WalletDock::new(connector.vm()).form(form);
+                let w = dock.width(p);
+                if dock.show(p, Rect::new(at, y, w, 44.0), false) {
+                    self.last = format!("tapped: {label}");
+                }
+                at += 110.0;
+            }
+            y += 56.0;
         }
     }
 
