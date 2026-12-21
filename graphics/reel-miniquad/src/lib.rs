@@ -395,6 +395,12 @@ impl Watch {
         Some(source)
     }
 
+    /// On the web there is nothing at `path` to watch.
+    #[cfg(target_arch = "wasm32")]
+    pub fn new(_path: impl Into<std::path::PathBuf>) -> Self {
+        Self {}
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub fn changed(&mut self) -> Option<String> {
         None

@@ -33,8 +33,14 @@ varying vec3 normal;
 varying vec2 ids;
 varying vec4 light_pos;
 varying float depth;
+// The point and its normal in the part's own frame, as it was built: what a
+// decal is placed in, so it goes wherever the part does.
+varying vec3 local;
+varying vec3 local_normal;
 
 void main() {
+    local = in_pos;
+    local_normal = in_normal;
     world = in_mx * in_pos.x + in_my * in_pos.y + in_mz * in_pos.z + in_mt;
     normal = normalize(in_nx * in_normal.x + in_ny * in_normal.y + in_nz * in_normal.z);
     ids = in_ids.x < 0.0 ? vec2(in_member, 0.0) : in_ids;

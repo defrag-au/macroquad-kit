@@ -28,6 +28,13 @@
 //! stepped, so a shadow's edge is hard but follows a line rather than the
 //! texels' stairs.
 //!
+//! A [`Decal`] is a picture laid on a part's surface: a point, a frame and a
+//! size in the part's own space, so it rides the part wherever it is placed.
+//! [`Cel::mark`] takes them; a pass after the tones draws those parts again,
+//! keeping only what falls inside each frame, and the composite lays the
+//! picture over the tone, stepped by the tone it lies on ([`Marking`]), under
+//! the ink.
+//!
 //! What the caller decides, as data: what each label is filled with
 //! ([`Fill`]), the palette, the camera ([`View`]), the light ([`Light`]), and
 //! per picture the sun's direction and the [`Grade`]. Nothing here names a
@@ -51,6 +58,7 @@ const SCENE_VERTEX: &str = include_str!("shaders/scene.vert");
 const SHADOW: &str = include_str!("shaders/shadow.frag");
 const TONE: &str = include_str!("shaders/tone.frag");
 const GLASS: &str = include_str!("shaders/glass.frag");
+const MARK: &str = include_str!("shaders/mark.frag");
 const LINE_VERTEX: &str = include_str!("shaders/line.vert");
 const LINE: &str = include_str!("shaders/line.frag");
 const COMPOSITE: &str = include_str!("shaders/composite.frag");
@@ -393,6 +401,66 @@ struct SceneUniforms {
     grime: Vec4,
     /// x: how steep a face must be to streak.
     wear: Vec4,
+    /// For the mark pass, the decal being drawn ([`Decal`]): its middle and
+    /// its depth; its right and one over its width; its up and one over its
+    /// height; the way it faces and how squarely a face must face it.
+    mark_at: Vec4,
+    mark_right: Vec4,
+    mark_up: Vec4,
+    mark_out: Vec4,
+}
+
+/// A picture painted onto a part: straight through a frame on it, in the
+/// part's own frame as built, so it goes wherever the part is placed. Every
+/// placement of the part wears it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Decal<'a> {
+    /// The parts it is painted on, as [`Model::parts`] numbers them.
+    pub parts: &'a [usize],
+    /// The frame's middle, the way it faces, and which ways the picture's
+    /// right and top are: unit, and square to one another.
+    pub at: [f32; 3],
+    pub normal: [f32; 3],
+    pub right: [f32; 3],
+    pub up: [f32; 3],
+    /// How wide and tall the picture is painted.
+    pub size: [f32; 2],
+    /// How far either side of the frame, along its normal, it is painted:
+    /// more than the surface curves away under it.
+    pub depth: f32,
+    /// The picture: RGBA8, its top row first, `pixels` wide and tall.
+    pub picture: &'a [u8],
+    pub pixels: [u32; 2],
+}
+
+/// How decals are drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Marking {
+    /// How bright a decal's paint is on a surface in each tone, in
+    /// [`Tone`]'s order: what steps it with the light it is in.
+    pub tones: [f32; 4],
+    /// How squarely a face must face a decal's frame to take it (a cosine):
+    /// keeps it off the far side of what it is painted through.
+    pub facing: f32,
+}
+
+impl Marking {
+    /// Chosen by eye on a walker's pod.
+    pub const CEL: Marking = Marking {
+        tones: [0.5, 0.66, 0.84, 1.0],
+        facing: 0.2,
+    };
+}
+
+/// A decal on the GPU.
+struct Mark {
+    /// The batches of the parts it is painted on.
+    batches: Vec<usize>,
+    at: Vec4,
+    right: Vec4,
+    up: Vec4,
+    out: Vec3,
+    picture: Texture2D,
 }
 
 /// The vectors each lamp takes in the scene uniforms.
@@ -412,6 +480,10 @@ fn scene_uniforms() -> UniformBlockLayout {
             UniformDesc::new("pane", UniformType::Float4),
             UniformDesc::new("grime", UniformType::Float4),
             UniformDesc::new("wear", UniformType::Float4),
+            UniformDesc::new("mark_at", UniformType::Float4),
+            UniformDesc::new("mark_right", UniformType::Float4),
+            UniformDesc::new("mark_up", UniformType::Float4),
+            UniformDesc::new("mark_out", UniformType::Float4),
         ],
     }
 }
@@ -636,14 +708,15 @@ fn instanced(
     ))
 }
 
-/// A pipeline drawing faces with `fragment`, which reads the texture `image`.
-fn scene_pipeline(fragment: &str, image: &str) -> Result<Pipeline> {
+/// A pipeline drawing faces with `fragment`, which reads the textures
+/// `images`.
+fn scene_pipeline(fragment: &str, images: &[&str]) -> Result<Pipeline> {
     instanced(
         SCENE_VERTEX,
         fragment,
         ShaderMeta {
             uniforms: scene_uniforms(),
-            images: vec![image.to_owned()],
+            images: images.iter().map(|&image| image.to_owned()).collect(),
         },
         &[
             VertexAttribute::new("in_pos", VertexFormat::Float3),
@@ -742,11 +815,18 @@ pub struct Cel {
     shadow_pipe: Pipeline,
     tone_pipe: Pipeline,
     glass_pipe: Pipeline,
+    mark_pipe: Pipeline,
     line_pipe: Pipeline,
     composite: Material,
     shadow: Target,
     tone: Option<Target>,
     ink: Option<Target>,
+    /// The mark pass's picture: each decal's paint where it is seen.
+    marked: Option<Target>,
+    marks: Vec<Mark>,
+    marking: Marking,
+    /// Each drawn part's batch.
+    part_batches: HashMap<usize, usize>,
     /// The model's extent, without its scenery.
     bounds: [Vec3; 2],
     /// The picture's size, and its supersampled and shown targets.
@@ -839,6 +919,7 @@ impl Cel {
         let mut batches = Vec::new();
         let (mut triangles, mut lines) = (0, 0);
         let mut slots = HashMap::new();
+        let mut part_batches: HashMap<usize, usize> = HashMap::new();
         for (index, (part, instances)) in model.parts.iter().zip(placed).enumerate() {
             if instances.is_empty() {
                 continue;
@@ -888,6 +969,7 @@ impl Cel {
             triangles += (indices.len() + pane_indices.len()) / 3 * instances.len();
             lines += line_indices.len() / 6 * instances.len();
             let batch = batches.len();
+            part_batches.insert(index, batch);
             let mut moves = false;
             for (&placement, &(part, slot)) in &moving_slots {
                 if part == index {
@@ -930,11 +1012,12 @@ impl Cel {
                     "glint",
                     "grime",
                     "ink_colour",
+                    "mark_tones",
                 ]
                 .iter()
                 .map(|name| UniformDesc::new(name, UniformType::Float4))
                 .collect(),
-                textures: vec!["ink".to_owned(), "palette".to_owned()],
+                textures: vec!["ink".to_owned(), "palette".to_owned(), "marks".to_owned()],
                 ..Default::default()
             },
         )
@@ -955,14 +1038,19 @@ impl Cel {
             batches,
             triangles,
             lines,
-            shadow_pipe: scene_pipeline(SHADOW, "shadow")?,
-            tone_pipe: scene_pipeline(TONE, "shadow")?,
-            glass_pipe: scene_pipeline(GLASS, "tone")?,
+            shadow_pipe: scene_pipeline(SHADOW, &["shadow"])?,
+            tone_pipe: scene_pipeline(TONE, &["shadow"])?,
+            glass_pipe: scene_pipeline(GLASS, &["tone"])?,
+            mark_pipe: scene_pipeline(MARK, &["tone", "picture"])?,
             line_pipe: line_pipeline()?,
             composite,
             shadow: target([side, side], GlFilter::Nearest),
             tone: None,
             ink: None,
+            marked: None,
+            marks: Vec::new(),
+            marking: Marking::CEL,
+            part_batches,
             bounds: [low, high],
             pictures: None,
             shadow_drawn: None,
@@ -1170,12 +1258,105 @@ impl Cel {
 
     fn ensure(&mut self, size: [u32; 2]) {
         if self.tone.as_ref().map(|t| t.size) != Some(size) {
-            for old in [self.tone.take(), self.ink.take()].into_iter().flatten() {
+            for old in [self.tone.take(), self.ink.take(), self.marked.take()]
+                .into_iter()
+                .flatten()
+            {
                 old.drop_now();
             }
             self.tone = Some(target(size, GlFilter::Nearest));
             self.ink = Some(target(size, GlFilter::Nearest));
+            self.marked = Some(target(size, GlFilter::Nearest));
         }
+    }
+
+    /// Paint `decals` onto the parts they name, in place of any painted
+    /// before, drawn as `marking` has it.
+    pub fn mark(&mut self, marking: Marking, decals: &[Decal]) -> Result<()> {
+        let mut marks = Vec::with_capacity(decals.len());
+        for decal in decals {
+            let [wide, tall] = decal.pixels;
+            if decal.picture.len() != (wide * tall * 4) as usize || wide == 0 || tall == 0 {
+                bail!(
+                    "a decal's picture is {} bytes, not {wide} × {tall} RGBA",
+                    decal.picture.len()
+                );
+            }
+            let (Ok(w), Ok(h)) = (u16::try_from(wide), u16::try_from(tall)) else {
+                bail!("a decal's picture is {wide} × {tall}, more than a texture holds");
+            };
+            let [across, up] = decal.size;
+            if across <= 0.0 || up <= 0.0 || decal.depth <= 0.0 {
+                bail!(
+                    "a decal {across} by {up}, {} deep, covers nothing",
+                    decal.depth
+                );
+            }
+            let batches = decal
+                .parts
+                .iter()
+                .map(|part| {
+                    self.part_batches
+                        .get(part)
+                        .copied()
+                        .ok_or_else(|| anyhow!("a decal is on part {part}, which is not drawn"))
+                })
+                .collect::<Result<Vec<usize>>>()?;
+            let picture = Texture2D::from_rgba8(w, h, decal.picture);
+            picture.set_filter(FilterMode::Linear);
+            marks.push(Mark {
+                batches,
+                at: v3(decal.at).extend(decal.depth),
+                right: v3(decal.right).extend(1.0 / across),
+                up: v3(decal.up).extend(1.0 / up),
+                out: v3(decal.normal),
+                picture,
+            });
+        }
+        self.marks = marks;
+        self.marking = marking;
+        // What is shown was drawn without them.
+        self.shown = None;
+        Ok(())
+    }
+
+    /// Every decal into the marks target, over nothing: each on the parts
+    /// it is painted on, reading the tone pass for what is in front.
+    fn mark_pass(&self, uniforms: &mut SceneUniforms) {
+        let ctx = unsafe { get_internal_gl() }.quad_context;
+        let (into, tone) = (
+            self.marked.as_ref().expect("ensured"),
+            self.tone.as_ref().expect("ensured"),
+        );
+        ctx.begin_pass(
+            Some(into.pass),
+            PassAction::Clear {
+                color: Some((0.0, 0.0, 0.0, 0.0)),
+                depth: Some(1.0),
+                stencil: None,
+            },
+        );
+        ctx.apply_pipeline(&self.mark_pipe);
+        for mark in &self.marks {
+            uniforms.mark_at = mark.at;
+            uniforms.mark_right = mark.right;
+            uniforms.mark_up = mark.up;
+            uniforms.mark_out = mark.out.extend(self.marking.facing);
+            ctx.apply_uniforms(UniformsSource::table(&*uniforms));
+            for &batch in &mark.batches {
+                let batch = &self.batches[batch];
+                let Some(drawn) = batch.of(Of::Faces) else {
+                    continue;
+                };
+                ctx.apply_bindings(&Bindings {
+                    vertex_buffers: vec![drawn.vertices, batch.instances],
+                    index_buffer: drawn.indices,
+                    images: vec![tone.colour, mark.picture.raw_miniquad_id()],
+                });
+                ctx.draw(0, drawn.count, batch.placed);
+            }
+        }
+        ctx.end_render_pass();
     }
 
     /// Every part into `into`, cleared to `clear` first or drawn over what is
@@ -1264,6 +1445,11 @@ impl Cel {
                 self.grime.grain,
             ),
             wear: vec4(self.grime.steep, 0.0, 0.0, 0.0),
+            // Set for each decal as it is drawn.
+            mark_at: Vec4::ZERO,
+            mark_right: Vec4::ZERO,
+            mark_up: Vec4::ZERO,
+            mark_out: Vec4::ZERO,
         };
         let shadow = self.shadow.colour;
         if self.shadow_drawn != Some((travels, seen)) {
@@ -1291,6 +1477,7 @@ impl Cel {
             Of::Faces,
             shadow,
         );
+        self.mark_pass(&mut uniforms);
         // Panes first into the ink target; the lines are then drawn over them.
         let pipe = &self.glass_pipe;
         self.pass(ink, pipe, &uniforms, Some([0.0; 4]), Of::Panes, tone.colour);
@@ -1418,6 +1605,10 @@ impl Cel {
         m.set_uniform("grime", vec4(dr, dg, db, self.grime.share));
         let [ir, ig, ib] = grade.ink;
         m.set_uniform("ink_colour", vec4(ir, ig, ib, 0.0));
+        let [m0, m1, m2, m3] = self.marking.tones;
+        m.set_uniform("mark_tones", vec4(m0, m1, m2, m3));
+        let marked = self.marked.as_ref().expect("render first");
+        m.set_texture("marks", Texture2D::from_miniquad_texture(marked.colour));
         m.set_texture("ink", Texture2D::from_miniquad_texture(ink.colour));
         m.set_texture("palette", self.palette.clone());
         gl_use_material(m);

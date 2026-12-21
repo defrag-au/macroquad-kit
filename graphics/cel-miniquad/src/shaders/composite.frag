@@ -10,6 +10,12 @@ uniform sampler2D Texture;
 // The line pass: how much of each pixel ink covers.
 uniform sampler2D ink;
 uniform sampler2D palette;
+// The mark pass: each decal's paint where it is seen, and how much of the
+// pixel it covers.
+uniform sampler2D marks;
+// How bright a decal's paint is on a surface in each tone: shadow, sky-lit,
+// mid, light.
+uniform vec4 mark_tones;
 
 // x, y: one texel. z: 1 to read the passes upside down. w: unused.
 uniform vec4 texel;
@@ -68,6 +74,14 @@ void main() {
     float row = both - 4.0 * level;
     vec3 tone = texture2D(palette, vec2(column, (row + 0.5) / 5.0)).rgb;
     vec4 flags = texture2D(palette, vec2(column, 4.5 / 5.0));
+    // A decal: its own paint in place of the surface's, stepped with the
+    // surface's tone so it sits in the same light, and under the dirt.
+    vec4 mark = texture2D(marks, at);
+    if (mark.a > 0.0) {
+        float bright = row < 0.5 ? mark_tones.x
+            : (row < 1.5 ? mark_tones.y : (row < 2.5 ? mark_tones.z : mark_tones.w));
+        tone = mix(tone, mark.rgb * bright, mark.a);
+    }
     // Dirt, on the surfaces that take it: the same tone, gone toward the
     // dirt's colour.
     if (dirty > 0.5 && flags.g > 0.5) {
