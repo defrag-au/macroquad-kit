@@ -6,6 +6,7 @@ members = [
     "gaming/macroquad-gamekit",
     "gaming/sprite-view",
     "graphics/cel-miniquad",
+    "graphics/reel-miniquad",
     "graphics/scene-pane",
     "ui/image-miniquad",
     "ui/jobs",

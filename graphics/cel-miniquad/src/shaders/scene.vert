@@ -25,6 +25,8 @@ uniform mat4 light;
 // xyz: from the surface toward the camera. w: how far along its normal a
 // point is pushed before it looks itself up in the shadow map, metres.
 uniform vec4 toward;
+// xyz: toward the sun. w: its strength.
+uniform vec4 sun;
 
 varying vec3 world;
 varying vec3 normal;
@@ -36,7 +38,15 @@ void main() {
     world = in_mx * in_pos.x + in_my * in_pos.y + in_mz * in_pos.z + in_mt;
     normal = normalize(in_nx * in_normal.x + in_ny * in_normal.y + in_nz * in_normal.z);
     ids = in_ids.x < 0.0 ? vec2(in_member, 0.0) : in_ids;
-    light_pos = light * vec4(world + normal * toward.w, 1.0);
+    // The side the camera sees: the inside of a bowl is drawn with its
+    // normals pointing out of the bowl, and pushing along those would sink
+    // the point into its own surface and shadow it.
+    vec3 seen = dot(normal, toward.xyz) < 0.0 ? -normal : normal;
+    // Pushed further the more the face slants from the sun, where one shadow
+    // texel spans the most depth along it.
+    float square = clamp(dot(seen, sun.xyz), 0.0, 1.0);
+    float slant = sqrt(1.0 - square * square);
+    light_pos = light * vec4(world + seen * toward.w * (0.25 + slant), 1.0);
     gl_Position = view * vec4(world, 1.0);
     depth = gl_Position.z / gl_Position.w * 0.5 + 0.5;
 }

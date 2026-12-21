@@ -20,8 +20,13 @@
 //! buffer, one index buffer and one buffer of where it stands, all uploaded
 //! once. A pass is one draw call per part however many times it is placed, so
 //! a bigger scene of the same parts costs the same calls. Nothing is drawn
-//! again until the view, the sun or the grade changes, and the shadow only
-//! when the sun moves.
+//! again until the view, the sun, the grade or a moving placement changes.
+//!
+//! The shadow map is fitted to what is on screen, so zooming in spends its
+//! texels on less; it is drawn again when the sun, the view or a moving
+//! placement does. It is read with the four nearest texels blended, then
+//! stepped, so a shadow's edge is hard but follows a line rather than the
+//! texels' stairs.
 //!
 //! What the caller decides, as data: what each label is filled with
 //! ([`Fill`]), the palette, the camera ([`View`]), the light ([`Light`]), and
@@ -32,7 +37,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{anyhow, bail, Result};
 use kit_mesh::{Label, Mesh};
-use kit_parts::{corners, edges, Edge, Line, Placement, Show, Surface};
+use kit_parts::{corners, edges, Affine, Edge, Line, Placement, Show, Surface};
 use macroquad::miniquad::{
     Bindings, BlendFactor, BlendState, BlendValue, BufferId, BufferLayout, BufferSource,
     BufferType, BufferUsage, Comparison, Equation, FilterMode as GlFilter, PassAction, Pipeline,
@@ -45,6 +50,7 @@ use macroquad::prelude::*;
 const SCENE_VERTEX: &str = include_str!("shaders/scene.vert");
 const SHADOW: &str = include_str!("shaders/shadow.frag");
 const TONE: &str = include_str!("shaders/tone.frag");
+const GLASS: &str = include_str!("shaders/glass.frag");
 const LINE_VERTEX: &str = include_str!("shaders/line.vert");
 const LINE: &str = include_str!("shaders/line.frag");
 const COMPOSITE: &str = include_str!("shaders/composite.frag");
@@ -62,9 +68,29 @@ void main() {
 
 /// The palette texture's width: one column per surface number.
 pub const SWATCH_COLUMNS: u32 = 256;
-/// Its height: shadow, mid and light tones, then a row whose red is 255 where
-/// that surface glows with [`Grade::glow`].
-pub const SWATCH_ROWS: u32 = 4;
+/// Its height: the tones in [`Tone`] order, then a row whose red is how
+/// brightly that surface glows with [`Grade::glow`] (0 for one that does not;
+/// [`Cel::glow`] changes it), whose green is 255 where it takes [`Grime`],
+/// and whose blue is how far it is drawn in its own light: its palette tone,
+/// which the [`Grade`] and the lamps leave alone.
+pub const SWATCH_ROWS: u32 = 5;
+
+/// The tones a surface is painted in, darkest first; each is a palette row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    /// Out of the sun, turned away from the sky.
+    Shadow = 0,
+    /// Out of the sun, but turned up to the sky ([`Light::sky_facing`]): the
+    /// reflected light a cel artist puts in a shadow to keep its form.
+    SkyLit = 1,
+    Mid = 2,
+    Light = 3,
+}
+
+impl Tone {
+    /// Every tone, in palette-row order.
+    pub const ALL: [Tone; 4] = [Tone::Shadow, Tone::SkyLit, Tone::Mid, Tone::Light];
+}
 
 /// What a label is drawn as. Surface numbers are palette columns, from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,8 +103,60 @@ pub enum Fill {
     /// The surface its placement's group member is ([`Model::member`]): one
     /// part, a different surface wherever it stands.
     Member,
-    /// Not drawn, and no neighbour for an ink edge: glass, for now.
+    /// A pane ([`Glass`]): what is behind it shows, washed toward the glass's
+    /// colour. It is inked, casts no shadow and takes none.
+    Glass,
+    /// Not drawn, and no neighbour for an ink edge.
     Hidden,
+}
+
+/// How [`Fill::Glass`] is drawn, sRGB.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Glass {
+    /// What shows through a pane goes `share` of the way toward `colour`,
+    /// before the grade.
+    pub colour: [f32; 3],
+    pub share: f32,
+    /// Where a pane faces halfway between the sun and the camera to within
+    /// `glint_deg`, it goes `glint_share` further toward `glint`, by the
+    /// [`Grade::light`] of the hour: a hard-edged highlight.
+    pub glint: [f32; 3],
+    pub glint_share: f32,
+    pub glint_deg: f32,
+}
+
+/// Dirt on the surfaces the palette marks: hard-edged shapes in one colour,
+/// as cel art draws wear. A grimed pixel keeps its tone and goes `share` of
+/// the way toward `colour`, before the grade. Lengths are in the model's
+/// units; z is up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grime {
+    /// sRGB.
+    pub colour: [f32; 3],
+    /// 0 for none.
+    pub share: f32,
+    /// Everything below this height is splashed.
+    pub splash: f32,
+    /// How far the splash's edge wanders up and down.
+    pub ragged: f32,
+    /// The share of a wall that runs with streaks, 0 to 1.
+    pub streaks: f32,
+    /// How steep a face must be to streak: its normal's height, at most.
+    pub steep: f32,
+    /// The frequency of the splash's edge, per unit; streaks are finer.
+    pub grain: f32,
+}
+
+impl Grime {
+    pub const NONE: Grime = Grime {
+        colour: [0.0; 3],
+        share: 0.0,
+        splash: 0.0,
+        ragged: 0.0,
+        streaks: 0.0,
+        steep: 0.0,
+        grain: 1.0,
+    };
 }
 
 /// The patch field a [`Fill::Patched`] surface is split by.
@@ -101,27 +179,92 @@ pub struct View {
     pub half_height: f32,
     /// The full canvas, pixels: what a picture's region is given in.
     pub canvas: [u32; 2],
+    pub stand: Stand,
+}
+
+/// Where the camera stands along its line of sight. It sees square-on from
+/// anywhere, so this decides only what is in front of it and drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Stand {
+    /// So far back that all the scene is in front of it: a map's.
+    Afar,
+    /// This far from the target, metres, and nothing nearer it is drawn: a
+    /// film's, whose camera stands inside its set.
+    At(f32),
 }
 
 /// How bright a white diffuse surface is: the sun's strength times how
 /// squarely it faces the sun, if the sun reaches it, plus the sky. Below
-/// `steps[0]` is shadow, below `steps[1]` mid, and light above.
+/// `steps[0]` is shadow, below `steps[1]` mid, and light above. A shadowed
+/// face whose normal points further up than `sky_facing` (its height, -1 to
+/// 1) takes [`Tone::SkyLit`] rather than [`Tone::Shadow`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Light {
     pub sun: f32,
     pub sky: f32,
     pub steps: [f32; 2],
+    pub sky_facing: f32,
+    /// How bright a white surface the [`Lamp`]s light must be to take far
+    /// lamplight, and near: stepped like the sun, on lamplight alone.
+    pub lamp_steps: [f32; 2],
+}
+
+/// The most lamps a model may have: the tone pass walks every one of them for
+/// every pixel.
+pub const MAX_LAMPS: usize = 16;
+
+/// Light worked out for each pixel: a white surface facing a lamp squarely
+/// `d` away is `power / d²` bright, less as it turns away, and less again as
+/// it leaves the lamp's [`Throw`]. Lamps cast no shadows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lamp {
+    /// The middle of the lamp.
+    pub at: [f32; 3],
+    pub power: f32,
+    pub throw: Throw,
+}
+
+/// Which way a [`Lamp`] throws its light.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Throw {
+    /// Every way from a point: a bare bulb.
+    Round,
+    /// Out of an opening, as a Blender area light the opening's size: a
+    /// panel `size` across (level, then upright or tipped with it),
+    /// elliptical if `round`, facing `out`, which may tip up or down but not
+    /// point straight up or down.
+    ///
+    /// Its light falls off as the cosine off `out`, and as a disc of the
+    /// panel's area does with distance, so it stays finite close to. Its
+    /// `spread_deg` fan is measured from the panel's nearest point, so the
+    /// ground at the foot of a door is inside it, as in Blender; outside, the
+    /// light fades to nothing as the angle's tangent reaches that of half
+    /// the spread.
+    Out {
+        out: [f32; 3],
+        size: [f32; 2],
+        round: bool,
+        spread_deg: f32,
+    },
 }
 
 /// The colour grade over the tones at one moment, sRGB.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Grade {
+    /// How strongly the sun (or the moon in its place) lights the scene, as
+    /// a share of [`Light::sun`]. Lower, fewer faces reach the lighter tone
+    /// steps and its shadows read softer; the sky's light is left as it is.
+    pub light: f32,
     /// Every tone times this, then washed toward `toward` by `wash`.
     pub tint: [f32; 3],
     pub wash: f32,
     pub toward: [f32; 3],
-    /// How far glowing surfaces go toward `glow`.
+    /// How far glowing surfaces go toward `glow`, and how far up the lamps
+    /// are.
     pub lamps: f32,
+    /// How far far lamplight pulls a surface toward `glow`, and near, at full
+    /// `lamps`.
+    pub lamplight: [f32; 2],
     pub glow: [f32; 3],
     /// The ink, and what shows where there is no surface.
     pub ink: [f32; 3],
@@ -167,12 +310,28 @@ impl Draw {
         supersample: 2,
         max_target: 4096,
     };
+
+    /// For one subject a few metres tall, seen close on a set: a tenth the
+    /// depth, so the tone pass's 16 bits tell a rib from the groove beside
+    /// it, and a line a centimetre under a surface stays hidden.
+    pub const CLOSE: Draw = Draw {
+        shadow_offset: 0.01,
+        depth_range: 40.0,
+        // 0.004 broke silhouettes into dashes; 0.04 let a boot's ribs show
+        // through it as a fringe.
+        line_tolerance: 0.012,
+        ..Draw::METRES
+    };
 }
 
 /// A scene to draw: its parts, where they stand, and what everything is.
 pub struct Model<'a> {
     pub parts: &'a [Mesh],
     pub placements: &'a [Placement],
+    /// The placements that may move after upload, by index: only these can
+    /// be given to [`Cel::place`]. Their parts' instances are kept on the CPU
+    /// too and sent again when one moves; every other part's go up once.
+    pub moving: &'a [usize],
     /// What each label is drawn as.
     pub fill: &'a dyn Fn(Label) -> Fill,
     /// The surface a [`Fill::Member`] face is, for each group member a
@@ -188,6 +347,10 @@ pub struct Model<'a> {
     pub swatches: &'a [u8],
     pub view: View,
     pub light: Light,
+    /// At most [`MAX_LAMPS`].
+    pub lamps: &'a [Lamp],
+    pub glass: Glass,
+    pub grime: Grime,
     pub draw: Draw,
 }
 
@@ -217,7 +380,23 @@ struct SceneUniforms {
     sun: Vec4,
     shade: Vec4,
     ground: Vec4,
+    map: Vec4,
+    /// Three for each lamp: where it is and its power (0: no lamp); the way
+    /// it throws and the tangent of half its spread (0: round); the panel's
+    /// half width and half height, its area over π, and 1 when elliptical.
+    lamps: [Vec4; LAMP_VECTORS * MAX_LAMPS],
+    /// For the glass pass: one texel of the tone pass, the cosine a pane
+    /// glints within, and how far behind a surface it may be and show.
+    pane: Vec4,
+    /// The splash's height and how far its edge wanders; the share of a wall
+    /// that streaks; the field's frequency.
+    grime: Vec4,
+    /// x: how steep a face must be to streak.
+    wear: Vec4,
 }
+
+/// The vectors each lamp takes in the scene uniforms.
+const LAMP_VECTORS: usize = 3;
 
 fn scene_uniforms() -> UniformBlockLayout {
     UniformBlockLayout {
@@ -228,8 +407,42 @@ fn scene_uniforms() -> UniformBlockLayout {
             UniformDesc::new("sun", UniformType::Float4),
             UniformDesc::new("shade", UniformType::Float4),
             UniformDesc::new("ground", UniformType::Float4),
+            UniformDesc::new("map", UniformType::Float4),
+            UniformDesc::new("lamps", UniformType::Float4).array(LAMP_VECTORS * MAX_LAMPS),
+            UniformDesc::new("pane", UniformType::Float4),
+            UniformDesc::new("grime", UniformType::Float4),
+            UniformDesc::new("wear", UniformType::Float4),
         ],
     }
+}
+
+/// The lamps as the tone pass reads them.
+fn lamp_uniforms(lamps: &[Lamp]) -> [Vec4; LAMP_VECTORS * MAX_LAMPS] {
+    let mut packed = [Vec4::ZERO; LAMP_VECTORS * MAX_LAMPS];
+    for (k, lamp) in lamps.iter().enumerate() {
+        let [at, aim, panel] = &mut packed[LAMP_VECTORS * k..LAMP_VECTORS * (k + 1)] else {
+            unreachable!("LAMP_VECTORS is 3")
+        };
+        *at = v3(lamp.at).extend(lamp.power);
+        if let Throw::Out {
+            out,
+            size: [w, h],
+            round,
+            spread_deg,
+        } = lamp.throw
+        {
+            *aim = v3(out)
+                .normalize()
+                .extend((spread_deg.to_radians() / 2.0).tan());
+            let (area, ellipse) = if round {
+                (std::f32::consts::PI * w * h / 4.0, 1.0)
+            } else {
+                (w * h, 0.0)
+            };
+            *panel = vec4(w / 2.0, h / 2.0, area / std::f32::consts::PI, ellipse);
+        }
+    }
+    packed
 }
 
 /// A corner of a part, in the part's own frame.
@@ -267,6 +480,7 @@ struct Instance {
 #[derive(Clone, Copy)]
 enum Of {
     Faces,
+    Panes,
     Lines,
 }
 
@@ -274,6 +488,7 @@ impl Batch {
     fn of(&self, of: Of) -> Option<&Drawn> {
         match of {
             Of::Faces => self.faces.as_ref(),
+            Of::Panes => self.panes.as_ref(),
             Of::Lines => self.lines.as_ref(),
         }
     }
@@ -289,9 +504,21 @@ struct Drawn {
 /// A part on the GPU, its lines, and every place it stands.
 struct Batch {
     faces: Option<Drawn>,
+    /// Its [`Fill::Glass`] faces.
+    panes: Option<Drawn>,
     lines: Option<Drawn>,
     instances: BufferId,
     placed: i32,
+    /// For a part with a moving placement: its instances as last placed, and
+    /// whether they have changed since they were sent.
+    moving: Option<(Vec<Instance>, Sent)>,
+}
+
+/// Whether the GPU holds a moving part's instances as last placed.
+#[derive(Clone, Copy, PartialEq)]
+enum Sent {
+    Current,
+    Stale,
 }
 
 fn upload<T>(vertices: &[T], indices: &[u32]) -> Result<Option<Drawn>> {
@@ -409,13 +636,14 @@ fn instanced(
     ))
 }
 
-fn scene_pipeline(fragment: &str) -> Result<Pipeline> {
+/// A pipeline drawing faces with `fragment`, which reads the texture `image`.
+fn scene_pipeline(fragment: &str, image: &str) -> Result<Pipeline> {
     instanced(
         SCENE_VERTEX,
         fragment,
         ShaderMeta {
             uniforms: scene_uniforms(),
-            images: vec!["shadow".to_owned()],
+            images: vec![image.to_owned()],
         },
         &[
             VertexAttribute::new("in_pos", VertexFormat::Float3),
@@ -499,15 +727,21 @@ fn v3(a: [f32; 3]) -> Vec3 {
 pub struct Cel {
     view: View,
     light: Light,
+    lamps: [Vec4; LAMP_VECTORS * MAX_LAMPS],
+    glass: Glass,
+    grime: Grime,
     line: Line,
     draw: Draw,
     patches: Patches,
     palette: Texture2D,
+    /// The palette's bytes as last sent.
+    swatches: Vec<u8>,
     batches: Vec<Batch>,
     triangles: usize,
     lines: usize,
     shadow_pipe: Pipeline,
     tone_pipe: Pipeline,
+    glass_pipe: Pipeline,
     line_pipe: Pipeline,
     composite: Material,
     shadow: Target,
@@ -517,10 +751,13 @@ pub struct Cel {
     bounds: [Vec3; 2],
     /// The picture's size, and its supersampled and shown targets.
     pictures: Option<([u32; 2], RenderTarget, RenderTarget)>,
-    /// The way the light travelled when the shadow map was last drawn.
-    shadow_drawn: Option<Vec3>,
+    /// The way the light travelled when the shadow map was last drawn, and
+    /// the region of the model it was fitted to.
+    shadow_drawn: Option<(Vec3, [Vec3; 2])>,
     /// What the shown target holds.
     shown: Option<Shown>,
+    /// Each moving placement's batch, and its slot in that batch's instances.
+    slots: HashMap<usize, (usize, usize)>,
 }
 
 impl Cel {
@@ -537,6 +774,12 @@ impl Cel {
         let palette =
             Texture2D::from_rgba8(SWATCH_COLUMNS as u16, SWATCH_ROWS as u16, model.swatches);
         palette.set_filter(FilterMode::Nearest);
+        if model.lamps.len() > MAX_LAMPS {
+            bail!(
+                "{} lamps; the tone pass walks at most {MAX_LAMPS}",
+                model.lamps.len()
+            );
+        }
 
         let ctx = unsafe { get_internal_gl() }.quad_context;
         if !ctx.info().features.instancing {
@@ -556,9 +799,19 @@ impl Cel {
 
         // Where each part stands, and the extent without the scenery.
         let mut placed: Vec<Vec<Instance>> = vec![Vec::new(); model.parts.len()];
+        // A moving placement's part, and its slot among that part's.
+        let mut moving_slots: HashMap<usize, (usize, usize)> = HashMap::new();
+        for &index in model.moving {
+            if index >= model.placements.len() {
+                bail!("moving placement {index} is not one of the model's");
+            }
+        }
         let mut low = Vec3::splat(f32::MAX);
         let mut high = Vec3::splat(f32::MIN);
-        for placement in model.placements {
+        for (index, placement) in model.placements.iter().enumerate() {
+            if model.moving.contains(&index) {
+                moving_slots.insert(index, (placement.part, placed[placement.part].len()));
+            }
             let member = match placement.member {
                 None => 0.0,
                 Some(m) => match (model.member)(m) {
@@ -585,18 +838,33 @@ impl Cel {
         // Each part once, corners alike in every way merged into one vertex.
         let mut batches = Vec::new();
         let (mut triangles, mut lines) = (0, 0);
-        for (part, instances) in model.parts.iter().zip(placed) {
+        let mut slots = HashMap::new();
+        for (index, (part, instances)) in model.parts.iter().zip(placed).enumerate() {
             if instances.is_empty() {
                 continue;
             }
             let mut vertices: Vec<Vertex> = Vec::new();
             let mut indices: Vec<u32> = Vec::new();
             let mut merged: HashMap<[u32; 8], u32> = HashMap::new();
+            // Panes are kept apart: they are drawn in their own pass.
+            let mut pane_vertices: Vec<Vertex> = Vec::new();
+            let mut pane_indices: Vec<u32> = Vec::new();
             for (corners, label) in corners(part, &model.surface, &hidden) {
                 let ids = match (model.fill)(label) {
                     Fill::Surface(id) => [f32::from(id), 0.0],
                     Fill::Patched([a, b]) => [f32::from(a), f32::from(b)],
                     Fill::Member => [-1.0, 0.0],
+                    Fill::Glass => {
+                        for corner in corners {
+                            pane_indices.push(pane_vertices.len() as u32);
+                            pane_vertices.push(Vertex {
+                                position: corner.position,
+                                normal: corner.normal,
+                                ids: [0.0; 2],
+                            });
+                        }
+                        continue;
+                    }
                     Fill::Hidden => continue,
                 };
                 for corner in corners {
@@ -614,20 +882,35 @@ impl Cel {
             }
             let (line_vertices, line_indices) =
                 strips(edges(part, &model.surface, &model.line, &hidden));
-            if indices.is_empty() && line_indices.is_empty() {
+            if indices.is_empty() && pane_indices.is_empty() && line_indices.is_empty() {
                 continue;
             }
-            triangles += indices.len() / 3 * instances.len();
+            triangles += (indices.len() + pane_indices.len()) / 3 * instances.len();
             lines += line_indices.len() / 6 * instances.len();
+            let batch = batches.len();
+            let mut moves = false;
+            for (&placement, &(part, slot)) in &moving_slots {
+                if part == index {
+                    slots.insert(placement, (batch, slot));
+                    moves = true;
+                }
+            }
+            let usage = if moves {
+                BufferUsage::Dynamic
+            } else {
+                BufferUsage::Immutable
+            };
             batches.push(Batch {
                 faces: upload(&vertices, &indices)?,
+                panes: upload(&pane_vertices, &pane_indices)?,
                 lines: upload(&line_vertices, &line_indices)?,
                 instances: ctx.new_buffer(
                     BufferType::VertexBuffer,
-                    BufferUsage::Immutable,
+                    usage,
                     BufferSource::slice(&instances),
                 ),
                 placed: instances.len() as i32,
+                moving: moves.then_some((instances, Sent::Current)),
             });
         }
 
@@ -637,10 +920,20 @@ impl Cel {
                 fragment: COMPOSITE,
             },
             MaterialParams {
-                uniforms: ["texel", "tint_wash", "toward_lamps", "glow", "ink_colour"]
-                    .iter()
-                    .map(|name| UniformDesc::new(name, UniformType::Float4))
-                    .collect(),
+                uniforms: [
+                    "texel",
+                    "tint_wash",
+                    "toward_lamps",
+                    "glow",
+                    "lamplight",
+                    "glass",
+                    "glint",
+                    "grime",
+                    "ink_colour",
+                ]
+                .iter()
+                .map(|name| UniformDesc::new(name, UniformType::Float4))
+                .collect(),
                 textures: vec!["ink".to_owned(), "palette".to_owned()],
                 ..Default::default()
             },
@@ -651,15 +944,20 @@ impl Cel {
         Ok(Self {
             view: model.view,
             light: model.light,
+            lamps: lamp_uniforms(model.lamps),
+            glass: model.glass,
+            grime: model.grime,
             line: model.line,
             draw: model.draw,
             patches: model.patches,
             palette,
+            swatches: model.swatches.to_vec(),
             batches,
             triangles,
             lines,
-            shadow_pipe: scene_pipeline(SHADOW)?,
-            tone_pipe: scene_pipeline(TONE)?,
+            shadow_pipe: scene_pipeline(SHADOW, "shadow")?,
+            tone_pipe: scene_pipeline(TONE, "shadow")?,
+            glass_pipe: scene_pipeline(GLASS, "tone")?,
             line_pipe: line_pipeline()?,
             composite,
             shadow: target([side, side], GlFilter::Nearest),
@@ -669,7 +967,90 @@ impl Cel {
             pictures: None,
             shadow_drawn: None,
             shown: None,
+            slots,
         })
+    }
+
+    /// Move a placement named in [`Model::moving`] to stand at `at`. It is
+    /// sent to the GPU with the next picture, which is then drawn again.
+    pub fn place(&mut self, placement: usize, at: Affine) -> Result<()> {
+        let Some(&(batch, slot)) = self.slots.get(&placement) else {
+            bail!("placement {placement} was not named as moving, or draws nothing");
+        };
+        let Some((instances, sent)) = self.batches[batch].moving.as_mut() else {
+            bail!("placement {placement}'s part was uploaded as still");
+        };
+        let instance = &mut instances[slot];
+        let axes = [at.x, at.y, at.z, at.t];
+        if instance.axes != axes {
+            instance.axes = axes;
+            instance.normals = at.normals();
+            *sent = Sent::Stale;
+        }
+        Ok(())
+    }
+
+    /// Move the camera: a film's, which turns about its subject and cuts,
+    /// where a map's only pans and zooms. The next picture is drawn again
+    /// if it differs from the last.
+    pub fn look(&mut self, view: View) {
+        if self.view != view {
+            self.view = view;
+            self.shown = None;
+            self.shadow_drawn = None;
+        }
+    }
+
+    /// Change the lamps: at most [`MAX_LAMPS`]. The next picture is drawn
+    /// again if they differ from the last.
+    pub fn light(&mut self, lamps: &[Lamp]) -> Result<()> {
+        if lamps.len() > MAX_LAMPS {
+            bail!(
+                "{} lamps; the tone pass walks at most {MAX_LAMPS}",
+                lamps.len()
+            );
+        }
+        let packed = lamp_uniforms(lamps);
+        if packed != self.lamps {
+            self.lamps = packed;
+            self.shown = None;
+        }
+        Ok(())
+    }
+
+    /// Change how brightly surfaces glow: each surface number with its
+    /// level, 0 to 1. A surface not named keeps its level. The next picture
+    /// is drawn again if any differs from the last.
+    pub fn glow(&mut self, levels: &[(u8, f32)]) {
+        let row = (SWATCH_ROWS - 1) * SWATCH_COLUMNS;
+        let mut changed = false;
+        for &(surface, level) in levels {
+            let at = ((row + u32::from(surface)) * 4) as usize;
+            let byte = (level.clamp(0.0, 1.0) * 255.0).round() as u8;
+            if self.swatches[at] != byte {
+                self.swatches[at] = byte;
+                changed = true;
+            }
+        }
+        if changed {
+            self.palette
+                .update_from_bytes(SWATCH_COLUMNS, SWATCH_ROWS, &self.swatches);
+            self.shown = None;
+        }
+    }
+
+    /// Send every moved part's instances; true when any had moved.
+    fn send_moved(&mut self) -> bool {
+        let ctx = unsafe { get_internal_gl() }.quad_context;
+        let mut any = false;
+        for batch in &mut self.batches {
+            if let Some((instances, sent @ Sent::Stale)) = batch.moving.as_mut() {
+                ctx.buffer_update(batch.instances, BufferSource::slice(instances));
+                *sent = Sent::Current;
+                any = true;
+            }
+        }
+        any
     }
 
     /// Triangles drawn in a pass, every placement counted.
@@ -687,12 +1068,48 @@ impl Cel {
         self.batches.len()
     }
 
-    /// The sun's view: an orthographic box round the model, looking the way
-    /// the light travels.
-    fn light_view(&self, travels: Vec3) -> Mat4 {
+    /// The model's extent with the shadow margin round it.
+    fn reach(&self) -> [Vec3; 2] {
         let [low, high] = self.bounds;
         let margin = Vec3::splat(self.draw.shadow_margin);
-        let (low, high) = (low - margin, high + margin);
+        [low - margin, high + margin]
+    }
+
+    /// The part of the model's extent the camera sees showing canvas region
+    /// `centre ± half`: where shadows can land on screen.
+    fn seen(&self, centre: Vec2, half: Vec2) -> [Vec3; 2] {
+        let [low, high] = self.reach();
+        let unview = self.camera(centre, half).inverse();
+        let mut lo = Vec2::splat(f32::MAX);
+        let mut hi = Vec2::splat(f32::MIN);
+        // Each corner of the screen is a ray through the scene; where it
+        // crosses the extent's floor and ceiling bounds what is seen.
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let near = unview.project_point3(vec3(x, y, -1.0));
+            let far = unview.project_point3(vec3(x, y, 1.0));
+            for z in [low.z, high.z] {
+                let t = (z - near.z) / (far.z - near.z);
+                let p = near.lerp(far, t).truncate();
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+        }
+        let lo = lo.max(low.truncate());
+        let hi = hi.min(high.truncate());
+        if lo.x >= hi.x || lo.y >= hi.y {
+            // Nothing of the model on screen: any shadow map will do.
+            return [low, high];
+        }
+        [lo.extend(low.z), hi.extend(high.z)]
+    }
+
+    /// The sun's view, looking the way the light travels: an orthographic box
+    /// as deep as the whole model, so every caster is in it, and as wide as
+    /// `seen`, so its texels are spent where shadows land on screen. A
+    /// caster off screen still shadows what is on it: in the sun's view both
+    /// stand at the same point.
+    fn light_view(&self, travels: Vec3, seen: [Vec3; 2]) -> Mat4 {
+        let [low, high] = self.reach();
         let centre = (low + high) / 2.0;
         let up = if travels.z.abs() > 0.95 {
             Vec3::Y
@@ -701,19 +1118,31 @@ impl Cel {
         };
         let reach = (high - low).length();
         let look = Mat4::look_at_rh(centre - travels * reach, centre, up);
-        let mut lo = Vec3::splat(f32::MAX);
-        let mut hi = Vec3::splat(f32::MIN);
-        for k in 0..8 {
-            let corner = vec3(
-                if k & 1 == 0 { low.x } else { high.x },
-                if k & 2 == 0 { low.y } else { high.y },
-                if k & 4 == 0 { low.z } else { high.z },
-            );
-            let p = look.transform_point3(corner);
-            lo = lo.min(p);
-            hi = hi.max(p);
-        }
-        Mat4::orthographic_rh_gl(lo.x, hi.x, lo.y, hi.y, -hi.z - 1.0, -lo.z + 1.0) * look
+        let extent = |[low, high]: [Vec3; 2]| {
+            let mut lo = Vec3::splat(f32::MAX);
+            let mut hi = Vec3::splat(f32::MIN);
+            for k in 0..8 {
+                let corner = vec3(
+                    if k & 1 == 0 { low.x } else { high.x },
+                    if k & 2 == 0 { low.y } else { high.y },
+                    if k & 4 == 0 { low.z } else { high.z },
+                );
+                let p = look.transform_point3(corner);
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+            (lo, hi)
+        };
+        let (wide_lo, wide_hi) = extent(seen);
+        let (deep_lo, deep_hi) = extent([low, high]);
+        Mat4::orthographic_rh_gl(
+            wide_lo.x,
+            wide_hi.x,
+            wide_lo.y,
+            wide_hi.y,
+            -deep_hi.z - 1.0,
+            -deep_lo.z + 1.0,
+        ) * look
     }
 
     /// The camera, showing the canvas region `centre ± half` (canvas pixels).
@@ -728,7 +1157,12 @@ impl Cel {
         let shift = centre - canvas / 2.0;
         let target = v3(v.target) + right * shift.x * metres - up * shift.y * metres;
         let depth = self.draw.depth_range;
-        let eye = target + toward * depth;
+        let eye = target
+            + toward
+                * match v.stand {
+                    Stand::Afar => depth,
+                    Stand::At(away) => away,
+                };
         let (w, h) = (half.x * metres, half.y * metres);
         Mat4::orthographic_rh_gl(-w, w, -h, h, 0.0, depth * 2.0)
             * Mat4::look_at_rh(eye, target, Vec3::Z)
@@ -744,26 +1178,27 @@ impl Cel {
         }
     }
 
-    /// Every part into `into`, cleared to `clear` first: its faces, or its
-    /// lines, reading `image`.
+    /// Every part into `into`, cleared to `clear` first or drawn over what is
+    /// there: its faces, its panes or its lines, reading `image`.
     fn pass<U>(
         &self,
         into: &Target,
         pipe: &Pipeline,
         uniforms: &U,
-        clear: [f32; 4],
+        clear: Option<[f32; 4]>,
         of: Of,
         image: TextureId,
     ) {
         let ctx = unsafe { get_internal_gl() }.quad_context;
-        ctx.begin_pass(
-            Some(into.pass),
-            PassAction::Clear {
-                color: Some((clear[0], clear[1], clear[2], clear[3])),
+        let action = match clear {
+            Some([r, g, b, a]) => PassAction::Clear {
+                color: Some((r, g, b, a)),
                 depth: Some(1.0),
                 stencil: None,
             },
-        );
+            None => PassAction::Nothing,
+        };
+        ctx.begin_pass(Some(into.pass), action);
         ctx.apply_pipeline(pipe);
         ctx.apply_uniforms(UniformsSource::table(uniforms));
         for batch in &self.batches {
@@ -779,12 +1214,21 @@ impl Cel {
     }
 
     /// Draw the three scene passes at `size` pixels, showing canvas region
-    /// `centre ± half`, the light travelling `travels`, `k` times the size it
-    /// will be shown at.
-    fn render(&mut self, size: [u32; 2], k: u32, centre: Vec2, half: Vec2, travels: Vec3) {
+    /// `centre ± half`, the light travelling `travels` at `strength` of its
+    /// full strength, `k` times the size it will be shown at.
+    fn render(
+        &mut self,
+        size: [u32; 2],
+        k: u32,
+        centre: Vec2,
+        half: Vec2,
+        travels: Vec3,
+        strength: f32,
+    ) {
         self.ensure(size);
         unsafe { get_internal_gl() }.flush();
-        let light = self.light_view(travels);
+        let seen = self.seen(centre, half);
+        let light = self.light_view(travels, seen);
         let toward = v3(self.view.toward).normalize();
         let draw = self.draw;
         let mut uniforms = SceneUniforms {
@@ -792,7 +1236,7 @@ impl Cel {
             light,
             toward: toward.extend(draw.shadow_offset),
             // Blender's diffuse surface gives back the sun's strength over π.
-            sun: (-travels).extend(self.light.sun / std::f32::consts::PI),
+            sun: (-travels).extend(self.light.sun * strength / std::f32::consts::PI),
             shade: vec4(
                 self.light.sky,
                 self.light.steps[0],
@@ -800,12 +1244,39 @@ impl Cel {
                 draw.shadow_bias,
             ),
             ground: vec4(self.patches.split, self.patches.scale, 0.0, 0.0),
+            map: vec4(
+                1.0 / draw.shadow_texels as f32,
+                self.light.sky_facing,
+                self.light.lamp_steps[0],
+                self.light.lamp_steps[1],
+            ),
+            lamps: self.lamps,
+            pane: vec4(
+                1.0 / size[0] as f32,
+                1.0 / size[1] as f32,
+                self.glass.glint_deg.to_radians().cos(),
+                draw.line_tolerance / (draw.depth_range * 2.0),
+            ),
+            grime: vec4(
+                self.grime.splash,
+                self.grime.ragged,
+                self.grime.streaks,
+                self.grime.grain,
+            ),
+            wear: vec4(self.grime.steep, 0.0, 0.0, 0.0),
         };
         let shadow = self.shadow.colour;
-        if self.shadow_drawn != Some(travels) {
+        if self.shadow_drawn != Some((travels, seen)) {
             let pipe = &self.shadow_pipe;
-            self.pass(&self.shadow, pipe, &uniforms, [1.0; 4], Of::Faces, shadow);
-            self.shadow_drawn = Some(travels);
+            self.pass(
+                &self.shadow,
+                pipe,
+                &uniforms,
+                Some([1.0; 4]),
+                Of::Faces,
+                shadow,
+            );
+            self.shadow_drawn = Some((travels, seen));
         }
         uniforms.view = self.camera(centre, half);
         let (tone, ink) = (
@@ -816,10 +1287,13 @@ impl Cel {
             tone,
             &self.tone_pipe,
             &uniforms,
-            [0.0; 4],
+            Some([0.0; 4]),
             Of::Faces,
             shadow,
         );
+        // Panes first into the ink target; the lines are then drawn over them.
+        let pipe = &self.glass_pipe;
+        self.pass(ink, pipe, &uniforms, Some([0.0; 4]), Of::Panes, tone.colour);
 
         // The line, scaled down with the picture when it is shown smaller than
         // the canvas, as Blender's is at a smaller render; but not up when it
@@ -838,7 +1312,7 @@ impl Cel {
             ),
         };
         let pipe = &self.line_pipe;
-        self.pass(ink, pipe, &lines, [0.0; 4], Of::Lines, tone.colour);
+        self.pass(ink, pipe, &lines, None, Of::Lines, tone.colour);
     }
 
     /// The whole picture at `size` pixels, showing canvas region
@@ -860,6 +1334,11 @@ impl Cel {
             sun,
             grade: *grade,
         };
+        if self.send_moved() {
+            // Something moved: its shadow and the picture both change.
+            self.shown = None;
+            self.shadow_drawn = None;
+        }
         if let (Some(shown), Some((_, _, small))) = (self.shown, &self.pictures) {
             if shown == asked {
                 return small.clone();
@@ -873,7 +1352,7 @@ impl Cel {
             1
         };
         let big = [size[0] * k, size[1] * k];
-        self.render(big, k, centre, half, sun);
+        self.render(big, k, centre, half, sun, grade.light);
         if self.pictures.as_ref().map(|p| p.0) != Some(size) {
             let large = render_target(big[0], big[1]);
             large.texture.set_filter(FilterMode::Linear);
@@ -924,6 +1403,19 @@ impl Cel {
         m.set_uniform("toward_lamps", vec4(wr, wg, wb, grade.lamps));
         let [gr, gg, gb] = grade.glow;
         m.set_uniform("glow", vec4(gr, gg, gb, 0.0));
+        let [far, near] = grade.lamplight;
+        m.set_uniform("lamplight", vec4(far, near, 0.0, 0.0));
+        let Glass {
+            colour: [cr, cg, cb],
+            share,
+            glint: [hr, hg, hb],
+            glint_share,
+            ..
+        } = self.glass;
+        m.set_uniform("glass", vec4(cr, cg, cb, share));
+        m.set_uniform("glint", vec4(hr, hg, hb, glint_share * grade.light));
+        let [dr, dg, db] = self.grime.colour;
+        m.set_uniform("grime", vec4(dr, dg, db, self.grime.share));
         let [ir, ig, ib] = grade.ink;
         m.set_uniform("ink_colour", vec4(ir, ig, ib, 0.0));
         m.set_texture("ink", Texture2D::from_miniquad_texture(ink.colour));

@@ -5,7 +5,7 @@ precision highp float;
 
 varying vec2 uv;
 
-// The tone pass: surface number, tone step, depth.
+// The tone pass: surface number, tone, depth.
 uniform sampler2D Texture;
 // The line pass: how much of each pixel ink covers.
 uniform sampler2D ink;
@@ -18,6 +18,15 @@ uniform vec4 tint_wash;
 // a: how far a glowing surface goes toward `glow.rgb`.
 uniform vec4 toward_lamps;
 uniform vec4 glow;
+// x, y: how far far and near lamplight pull a surface toward `glow.rgb`, at
+// full lamps (`toward_lamps.a`).
+uniform vec4 lamplight;
+// rgb: glass's colour. a: how far what is behind a pane goes toward it.
+uniform vec4 glass;
+// rgb: a glint's colour. a: how far a glinting pane goes toward it.
+uniform vec4 glint;
+// rgb: dirt's colour. a: how far a grimed surface goes toward it.
+uniform vec4 grime;
 // rgb: the ink, and what shows where there is no surface.
 uniform vec4 ink_colour;
 
@@ -42,17 +51,48 @@ void main() {
     vec2 at = vec2(uv.x, texel.z > 0.5 ? 1.0 - uv.y : uv.y);
     vec4 t = texture2D(Texture, at);
     float id = floor(t.r * 255.0 + 0.5);
-    float cover = texture2D(ink, at).a;
+    vec4 over = texture2D(ink, at);
+    float cover = over.a;
     if (id < 0.5) {
         gl_FragColor = vec4(srgb3(linear3(ink_colour.rgb) * cover), 1.0);
         return;
     }
     float column = (id + 0.5) / 256.0;
-    float row = floor(t.g * 2.0 + 0.5);
-    vec3 tone = texture2D(palette, vec2(column, (row + 0.5) / 4.0)).rgb;
+    // Green packs the tone and the lamplight (tone.frag). Rows 0 to 3 are the
+    // tones (shadow, sky-lit, mid, light); row 4 flags.
+    // (`packed` is a reserved word in GLSL ES.)
+    float both = floor(t.g * 23.0 + 0.5);
+    float dirty = floor(both / 12.0);
+    both -= 12.0 * dirty;
+    float level = floor(both / 4.0);
+    float row = both - 4.0 * level;
+    vec3 tone = texture2D(palette, vec2(column, (row + 0.5) / 5.0)).rgb;
+    vec4 flags = texture2D(palette, vec2(column, 4.5 / 5.0));
+    // Dirt, on the surfaces that take it: the same tone, gone toward the
+    // dirt's colour.
+    if (dirty > 0.5 && flags.g > 0.5) {
+        tone = mix(tone, grime.rgb, grime.a);
+    }
+    // Behind glass: washed toward the glass's colour, and further toward its
+    // glint where the pane catches the sun. Red is 0.5 for a pane, 1 for a
+    // glint, less where it is only part of the pixel.
+    if (over.r > 0.0) {
+        tone = mix(tone, glass.rgb, glass.a * min(over.r * 2.0, 1.0));
+        tone = mix(tone, glint.rgb, glint.a * clamp(over.r * 2.0 - 1.0, 0.0, 1.0));
+    }
     vec3 painted = mix(tone * tint_wash.rgb, toward_lamps.rgb, tint_wash.a);
-    if (texture2D(palette, vec2(column, 3.5 / 4.0)).r > 0.5) {
-        painted = mix(painted, glow.rgb, toward_lamps.a);
+    if (level > 0.5) {
+        float pull = level > 1.5 ? lamplight.y : lamplight.x;
+        painted = mix(painted, glow.rgb, pull * toward_lamps.a);
+    }
+    // A surface that glows, by how brightly its flag says it is lit now.
+    if (flags.r > 0.0) {
+        painted = mix(painted, glow.rgb, toward_lamps.a * flags.r);
+    }
+    // A surface in its own light: its tone as the palette has it, whatever
+    // the hour and the lamps make of everything round it.
+    if (flags.b > 0.0) {
+        painted = mix(painted, tone, flags.b);
     }
 
     vec3 out_linear = linear3(painted) * (1.0 - cover) + linear3(ink_colour.rgb) * cover;

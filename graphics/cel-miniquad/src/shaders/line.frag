@@ -25,5 +25,6 @@ void main() {
     // narrower than a pixel covers that share of one.
     float width = line.x * 2.0 - 1.0;
     float cover = clamp(line.x - abs(across), 0.0, min(width, 1.0));
-    gl_FragColor = vec4(cover);
+    // Alpha alone: red is the glass pass's, which a line then covers.
+    gl_FragColor = vec4(0.0, 0.0, 0.0, cover);
 }
