@@ -10,7 +10,7 @@ across frames and takes time as an argument. Stories are in `macroquad-storybook
 under "gamekit". MACROQUAD only: no wasm-bindgen, see the shared-crates CLAUDE.md on
 runtime pairs.
 
-44 modules.
+45 modules.
 
 | module | what it is |
 |---|---|
@@ -41,6 +41,7 @@ runtime pairs.
 | `reel` | `reel` — a game's promo video, rendered by the game from a `.reel` file: its own screens in phone frames, items placed and moved by timed actions, encoded once |
 | `sequence` | `Sequencer` — plays queued cues one after another, each holding the stage until its animation is done |
 | `shape` | `RoundedArt` — art cropped to fill a frame and clipped to its rounded corners, plus the rounded outline every card and badge needs |
+| `spring` | `Spring` — a value that moves towards a target and keeps its speed when the target changes: the one to hold for anything a player can interrupt |
 | `sprite` | `Sprite` — a retained, animated display object: where a card is, how it is turned and scaled, how visible, and whether a point is on it |
 | `sprite_file` | `SpriteFile` — a sprite as a text file: its rows, palette, gait, scale and body motion in one place, so a game embeds it and `sprite-view` reviews it, with no game built |
 | `starfield` | `Starfield` — a seeded sky of stars in depth layers that drift and twinkle, drawn behind a space scene, a title or a whole window |

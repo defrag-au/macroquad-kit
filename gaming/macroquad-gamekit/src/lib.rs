@@ -82,6 +82,7 @@ pub mod profile;
 pub mod reel;
 pub mod sequence;
 pub mod shape;
+pub mod spring;
 pub mod sprite;
 pub mod sprite_file;
 pub mod starfield;
@@ -133,6 +134,7 @@ pub use shape::{
     Corners, Finish, RoundedArt, cover_source, fill_corners, fill_rounded, fill_texture_rounded,
     stroke_rounded,
 };
+pub use spring::{Feel, Spring, Springy};
 pub use sprite::{Pose, Sprite, draw_order, topmost};
 pub use sprite_file::{SpriteFile, SpriteFileError};
 pub use starfield::{Star, Starfield};
