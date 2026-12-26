@@ -50,6 +50,10 @@ pub enum Glyph {
     Copy,
     /// A person: an account, a holder.
     Person,
+    /// A shopping trolley: a cart, add to it.
+    Cart,
+    /// A clock face: history, what happened when.
+    Clock,
 }
 
 /// Draw `glyph` centred in `rect` (its shorter side is the glyph's size).
@@ -184,6 +188,27 @@ pub fn draw_glyph(glyph: Glyph, rect: Rect, color: Color) {
             stroke_rounded(back, b.w * 0.08, t, color);
             let front = Rect::new(b.x + b.w * 0.36, b.y + b.h * 0.36, b.w * 0.52, b.h * 0.52);
             stroke_rounded(front, b.w * 0.08, t, color);
+        }
+        Glyph::Cart => {
+            // The handle, down into the basket's floor, up its far side and back
+            // along its rim; then the wheels.
+            poly(&[
+                at(0.06, 0.16),
+                at(0.22, 0.16),
+                at(0.34, 0.64),
+                at(0.80, 0.64),
+                at(0.92, 0.30),
+                at(0.26, 0.30),
+            ]);
+            for fx in [0.40, 0.76] {
+                let wheel = at(fx, 0.84);
+                draw_circle(wheel.x, wheel.y, t * 1.1, color);
+            }
+        }
+        Glyph::Clock => {
+            let o = at(0.50, 0.50);
+            draw_circle_lines(o.x, o.y, b.w * 0.40, t, color);
+            poly(&[at(0.50, 0.24), at(0.50, 0.50), at(0.68, 0.62)]);
         }
         Glyph::Person => {
             let head = at(0.50, 0.32);

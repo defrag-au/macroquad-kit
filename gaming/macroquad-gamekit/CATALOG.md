@@ -10,7 +10,7 @@ across frames and takes time as an argument. Stories are in `macroquad-storybook
 under "gamekit". MACROQUAD only: no wasm-bindgen, see the shared-crates CLAUDE.md on
 runtime pairs.
 
-43 modules.
+45 modules.
 
 | module | what it is |
 |---|---|
@@ -41,6 +41,7 @@ runtime pairs.
 | `reel` | `reel` — a game's promo video, rendered by the game from a `.reel` file: its own screens in phone frames, items placed and moved by timed actions, encoded once |
 | `sequence` | `Sequencer` — plays queued cues one after another, each holding the stage until its animation is done |
 | `shape` | `RoundedArt` — art cropped to fill a frame and clipped to its rounded corners, plus the rounded outline every card and badge needs |
+| `spring` | `Spring` — a value that moves towards a target and keeps its speed when the target changes: the one to hold for anything a player can interrupt |
 | `sprite` | `Sprite` — a retained, animated display object: where a card is, how it is turned and scaled, how visible, and whether a point is on it |
 | `sprite_file` | `SpriteFile` — a sprite as a text file: its rows, palette, gait, scale and body motion in one place, so a game embeds it and `sprite-view` reviews it, with no game built |
 | `starfield` | `Starfield` — a seeded sky of stars in depth layers that drift and twinkle, drawn behind a space scene, a title or a whole window |
@@ -55,5 +56,6 @@ runtime pairs.
 | `viewer` | `Viewer` — a window for reviewing a game's sprites by eye, moving: one sprite looping large and at real size against guides, a crowd of its clones each on its own phase, and keys to tune the gait and body live and print the lines to paste back |
 | `wall` | `Wall` — square tiles packed densely by priority, that shuffle with easing when the priorities change |
 | `wallet_connection` | `Connection` — one wallet connection's lifecycle as a state machine, the same on every chain: asked, answered, refused, failed, let go |
+| `wallet_dock` | `WalletDock` — every chain's connected wallet in one pill for an app's bar, and the menu it opens: who is connected on each chain, and the way to connect, copy or change each |
 | `wallet_modal` | `WalletModal` — a wallet connector a game opens from one button: which chain, which wallet, then what the wallet answered, on one card that glides between the steps |
 | `web` | `web` — the miniquad JS plugins the kit's `audio`, `gamepads` and `discord-auth` features need in the page, and the kit's own page scripts (fullscreen on a phone, the app shell's page half), shipped with the kit and stamped by a client's `build.rs` |

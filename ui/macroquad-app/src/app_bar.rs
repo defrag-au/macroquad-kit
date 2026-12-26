@@ -22,6 +22,8 @@ use crate::glyph::{Glyph, draw_glyph};
 pub const BUTTON: f32 = 44.0;
 /// The glyph's size inside it.
 const GLYPH: f32 = 24.0;
+/// Between the row's ends and its controls.
+const PAD: f32 = 4.0;
 
 /// What sits at the bar's start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +50,10 @@ pub enum BarAction<'a> {
         glyph: Option<Glyph>,
         label: &'a str,
     },
+    /// Room this wide for a control of the host's own (a wallet dock), laid
+    /// out with the rest. The bar draws nothing in it and reports no tap on
+    /// it: the host draws into [`AppBar::action_rect`] after the bar.
+    Slot(f32),
 }
 
 /// What a tap on the bar hit.
@@ -102,6 +108,43 @@ impl<'a> AppBar<'a> {
         self
     }
 
+    /// Where each action goes in `row`, last first: laid out from the end.
+    fn places(&self, p: &Painter, row: Rect) -> impl Iterator<Item = (usize, Rect)> {
+        let mid = row.y + row.h * 0.5;
+        let mut end = row.right() - PAD;
+        let chip_size = p.size(TextSize::Base);
+        self.actions
+            .iter()
+            .enumerate()
+            .rev()
+            .map(move |(i, action)| {
+                let w = match action {
+                    BarAction::Icon(_) | BarAction::Marked(_) => BUTTON,
+                    BarAction::Chip { glyph, label } => {
+                        let text = p.measure(label, chip_size).width;
+                        text + 24.0 + if glyph.is_some() { 22.0 } else { 0.0 }
+                    }
+                    BarAction::Slot(w) => *w,
+                };
+                let r = Rect::new(end - w, mid - BUTTON * 0.5, w, BUTTON);
+                // A control of the host's fills its room, as an icon does not:
+                // it stands clear of the one before it.
+                end = r.x
+                    - match action {
+                        BarAction::Slot(_) => 8.0,
+                        _ => 2.0,
+                    };
+                (i, r)
+            })
+    }
+
+    /// Where the action at `index` is in `row`: for a [`BarAction::Slot`]'s
+    /// host to draw in, and to anchor a menu to.
+    pub fn action_rect(&self, p: &Painter, row: Rect, index: usize) -> Option<Rect> {
+        self.places(p, row)
+            .find_map(|(i, r)| (i == index).then_some(r))
+    }
+
     /// Draw the bar in `band` (its background) with its controls in `row`.
     pub fn show(&self, p: &Painter, band: Rect, row: Rect) -> Option<BarHit> {
         let c = &p.theme.color;
@@ -115,9 +158,8 @@ impl<'a> AppBar<'a> {
         }
 
         let mut hit = None;
-        let pad = 4.0;
         let mid = row.y + row.h * 0.5;
-        let mut start = row.x + pad;
+        let mut start = row.x + PAD;
         if self.leading != Leading::None {
             let r = Rect::new(start, mid - BUTTON * 0.5, BUTTON, BUTTON);
             let glyph = match self.leading {
@@ -133,21 +175,14 @@ impl<'a> AppBar<'a> {
         }
 
         // The actions, laid out from the end.
-        let mut end = row.right() - pad;
+        let mut end = row.right() - PAD;
         let chip_size = p.size(TextSize::Base);
-        for (i, action) in self.actions.iter().enumerate().rev() {
-            let w = match action {
-                BarAction::Icon(_) | BarAction::Marked(_) => BUTTON,
-                BarAction::Chip { glyph, label } => {
-                    let text = p.measure(label, chip_size).width;
-                    text + 24.0 + if glyph.is_some() { 22.0 } else { 0.0 }
-                }
-            };
-            let r = Rect::new(end - w, mid - BUTTON * 0.5, w, BUTTON);
-            let tapped = match action {
+        for (i, r) in self.places(p, row) {
+            let tapped = match &self.actions[i] {
                 BarAction::Icon(g) => icon_button(p, r, *g, false),
                 BarAction::Marked(g) => icon_button(p, r, *g, true),
                 BarAction::Chip { glyph, label } => chip_button(p, r, *glyph, label, chip_size),
+                BarAction::Slot(_) => false,
             };
             if tapped {
                 hit = Some(BarHit::Action(i));

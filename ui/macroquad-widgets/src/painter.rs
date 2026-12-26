@@ -123,6 +123,14 @@ impl<'a> Painter<'a> {
         self
     }
 
+    /// Whether what this painter draws can be pressed now: `false` for a screen under a
+    /// modal ([`Painter::untapped`], [`Painter::inert`]). A widget the page backs with an
+    /// element of its own (a field's `<input>`) leaves the element out while it is not,
+    /// or the element, over the canvas, takes the taps meant for the modal.
+    pub fn pressable(&self) -> bool {
+        self.pressable
+    }
+
     /// Device pixels per unit where these widgets are drawn: the screen's DPI
     /// scale (the default) for widgets drawn in screen points, times the
     /// camera's zoom for widgets drawn in a game's design units. Text

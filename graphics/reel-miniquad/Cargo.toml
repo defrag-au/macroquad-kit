@@ -1,0 +1,23 @@
+[package]
+name = "reel-miniquad"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "A kit-reel film played live in macroquad on cel-miniquad: play, stop, scrub, slow motion, a timeline, and the script read again when its file changes. For judging motion before a full render."
+
+# Runtime edge crate: macroquad. The film (its poses, timing and camera) is
+# kit-reel's, from a script; the model and what it is painted with are the
+# caller's.
+
+[dependencies]
+# The camera a film's shot becomes.
+cel-miniquad = { path = "../cel-miniquad" }
+# The film and the rig it plays.
+kit-parts = { workspace = true }
+kit-reel = { workspace = true }
+kit-rig = { workspace = true }
+macroquad = "0.4"

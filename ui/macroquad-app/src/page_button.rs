@@ -152,6 +152,11 @@ impl CopyButton {
         draw: impl FnOnce(&Painter, Rect, &str) -> bool,
     ) -> Option<CopyOutcome> {
         let clicked = draw(p, rect, self.face(now));
+        // Under a modal the page's element would sit over the modal and take its taps:
+        // the press is only drawn. The page keeps its counts, so none is missed after.
+        if !p.pressable() {
+            return None;
+        }
         let reply = keyboard.page_button(self.id, rect, PageAction::Copy(text), clicked);
         let outcome = outcome(reply);
         if let Some(outcome) = outcome {

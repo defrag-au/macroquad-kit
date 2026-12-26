@@ -1,0 +1,22 @@
+[package]
+name = "cel-miniquad"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "A kit-parts model drawn live in macroquad as a Blender cel plate is drawn: instanced parts, a sun shadow map, three flat tones a surface from a palette texture, and Freestyle-style ink as line geometry. WebGL1-safe."
+
+# Runtime edge crate: macroquad and its miniquad. What to draw (the parts, what
+# each label is filled with, the palette, the view) is the caller's, from a
+# pure crate.
+
+[dependencies]
+anyhow = "1.0"
+# The model: a labelled mesh per part, and parts, placements, surface and ink
+# edges.
+kit-mesh = { workspace = true }
+kit-parts = { workspace = true }
+macroquad = "0.4"

@@ -5,6 +5,8 @@ members = [
     "gaming/arcade-room-quad",
     "gaming/macroquad-gamekit",
     "gaming/sprite-view",
+    "graphics/cel-miniquad",
+    "graphics/reel-miniquad",
     "graphics/scene-pane",
     "ui/image-miniquad",
     "ui/jobs",
@@ -55,23 +57,28 @@ macroquad-widgets = { path = "ui/macroquad-widgets" }
 # One rev, shared by every entry below and kept in step with each consuming
 # repo's own `shared-crates` pin. Bump every entry together, then bump each
 # consumer to match.
-ui-theme = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-chains = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-perf-probe = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-cnft-holdings = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-image-core = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-miniquad-platform = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-wallet-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-discord-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-wallet-link-flow = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-chain-heartbeat = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193", default-features = false }
-discord-auth = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-arcade-core = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-arcade-room = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-scenegraph = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-scenegraph-mq = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-sceneinput = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193" }
-ui-flow = { git = "https://github.com/defrag-au/shared-crates", rev = "f481c13a3fdd156d11f1aee15724747cf1643193", default-features = false }
+ui-theme = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+chains = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+perf-probe = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+cnft-holdings = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+image-core = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+miniquad-platform = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+wallet-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+evm-core = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+discord-miniquad = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+wallet-link-flow = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+chain-heartbeat = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526", default-features = false }
+discord-auth = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+arcade-core = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+arcade-room = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+scenegraph = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+scenegraph-mq = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+sceneinput = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+ui-flow = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526", default-features = false }
+kit-mesh = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+kit-parts = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+kit-reel = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
+kit-rig = { git = "https://github.com/defrag-au/shared-crates", rev = "86bfe3cb0a8cc9bcd0a14de5289e501b903e0526" }
 
 # macroquad's glyph-atlas packing fix (upstream 8d602d3, "text: avoid spurious
 # font atlas growth"), which landed after 0.4.16. A glyph landing within 2 px of
@@ -108,7 +115,7 @@ quad-net = { git = "https://github.com/defrag-au/quad-net", rev = "edef26fb99599
 # partial block leaves one crate on the git rev and another on the working
 # tree, and the mismatch is a compile error somewhere unrelated.
 #
-# [patch."https://github.com/defrag-au/shared-crates"]
+[patch."https://github.com/defrag-au/shared-crates"]
 # ui-theme = { path = "../shared-crates/ui/ui-theme" }
 # chains = { path = "../shared-crates/chains" }
 # perf-probe = { path = "../shared-crates/perf-probe" }
@@ -116,6 +123,7 @@ quad-net = { git = "https://github.com/defrag-au/quad-net", rev = "edef26fb99599
 # image-core = { path = "../shared-crates/ui/image-core" }
 # miniquad-platform = { path = "../shared-crates/ui/miniquad-platform" }
 # wallet-miniquad = { path = "../shared-crates/ui/wallet-miniquad" }
+# evm-core = { path = "../shared-crates/evm/evm-core" }
 # discord-miniquad = { path = "../shared-crates/ui/discord-miniquad" }
 # wallet-link-flow = { path = "../shared-crates/services/wallet-link-flow" }
 # chain-heartbeat = { path = "../shared-crates/chain/chain-heartbeat" }

@@ -19,7 +19,9 @@
 //!   hash and the back button ([`Router`]), the safe area and the keyboard
 //!   ([`Insets`]), a real text field with the phone's own keyboard
 //!   ([`TextField`]), a multi-line one that grows and scrolls ([`TextArea`]),
-//!   a copy press the browser itself takes the tap for ([`CopyButton`]),
+//!   a copy press the browser itself takes the tap for ([`CopyButton`]), a
+//!   notice of something done on a chain whose hash it copies
+//!   ([`ChainAction`]),
 //!   HTTP with any method and the reply's status ([`http`]), a request read
 //!   into a screen's type and its loading state ([`Load`]), a page that scrolls
 //!   as a whole ([`Page`]), a virtualised grid ([`ArtGrid`]), a virtualised
@@ -50,6 +52,7 @@
 
 pub mod app_bar;
 pub mod art_grid;
+pub mod chain_action;
 pub mod chips;
 pub mod dropdown;
 pub mod glyph;
@@ -70,6 +73,7 @@ pub mod toast;
 
 pub use app_bar::{AppBar, BarAction, BarHit, Leading, icon_button};
 pub use art_grid::{ArtGrid, GridGeometry, GridSpec};
+pub use chain_action::{CHAIN_ACTION_H, ChainAction, ChainActionVm, PagePress, short_hash};
 pub use chips::{CHIP_H, Chip, ChipRow, chip_layout, chip_row};
 pub use dropdown::Dropdown;
 pub use glyph::{Glyph, draw_glyph};

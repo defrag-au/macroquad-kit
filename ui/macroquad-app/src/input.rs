@@ -717,18 +717,22 @@ impl TextField {
         reply.editing = editing;
         reply.changed = self.value != before;
 
+        // Under a modal the page's `<input>` would sit over it and take its taps (a cart's
+        // Clear all, over a search field): the field is drawn, but has no input there.
         #[cfg(target_arch = "wasm32")]
-        page::zone(page::Zone {
-            id: self.id,
-            frac: keyboard.fractions(text_box),
-            value: &self.value,
-            placeholder,
-            kind: kind.code(),
-            font: size * keyboard.u,
-            color: &crate::css_rgba(c.text_primary),
-            multiline: false,
-            max_len: 0,
-        });
+        if p.pressable() {
+            page::zone(page::Zone {
+                id: self.id,
+                frac: keyboard.fractions(text_box),
+                value: &self.value,
+                placeholder,
+                kind: kind.code(),
+                font: size * keyboard.u,
+                color: &crate::css_rgba(c.text_primary),
+                multiline: false,
+                max_len: 0,
+            });
+        }
 
         // The chrome.
         fill_rounded(rect, 12.0, c.bg_secondary);

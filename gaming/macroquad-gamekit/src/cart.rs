@@ -13,8 +13,9 @@
 //! submitting, waiting for the chain. The cart shows where that stands,
 //! in the host's own words:
 //!
-//! - **Editing**: rows can be removed, and the action is offered unless the
-//!   host names a `blocker` ("Connect a wallet first").
+//! - **Editing**: rows can be removed (all of them at once too, when the host
+//!   offers [`CartClear`], with a second tap to be sure), and the action is
+//!   offered unless the host names a `blocker` ("Connect a wallet first").
 //! - **Working**: a spinner and the step ("Approve in Eternl"). Rows cannot be
 //!   removed, and the action waits.
 //! - **Failed**: the reason, in the error colour; the action is offered again.
@@ -45,7 +46,7 @@ use macroquad_widgets::painter::with_alpha;
 use macroquad_widgets::shape::draw_circle;
 use macroquad_widgets::{
     Align, Painter, Pill, Scroll, ScrollInput, Sheet, SheetForm, SheetState, TextSize, WellRow,
-    draw_rounded_rect, sheet_card, sheet_chrome, well, well_height,
+    draw_rounded_rect, sheet_card, sheet_chrome, sheet_content_width, well, well_height,
 };
 
 use crate::clip::with_clip;
@@ -116,12 +117,58 @@ pub struct CartVm {
     pub blocker: Option<String>,
     /// What an empty cart says.
     pub empty: String,
+    /// Emptying the cart in one go, when the host offers it: a quiet button in
+    /// the header, left of the cross.
+    pub clear: Option<CartClear>,
+}
+
+/// The host's words for emptying the cart. It takes two taps: the first turns
+/// the button to `confirm`, in the error colour, and only a second within
+/// [`CLEAR_CONFIRM_SECS`] reports [`CartAction::Clear`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct CartClear {
+    /// "Clear all".
+    pub offer: String,
+    /// "Clear 6?".
+    pub confirm: String,
+}
+
+/// How long the clear button waits on its second tap.
+pub const CLEAR_CONFIRM_SECS: f64 = 3.0;
+
+/// Where the clear button stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Clearing {
+    #[default]
+    Offered,
+    /// Tapped once, at `since` on the painter's clock: a second tap clears.
+    Asked { since: f64 },
+}
+
+impl Clearing {
+    /// Where it stands at `now`: an ask not answered in time lapses.
+    fn at(self, now: f64) -> Self {
+        match self {
+            Clearing::Asked { since } if now - since > CLEAR_CONFIRM_SECS => Clearing::Offered,
+            held => held,
+        }
+    }
+
+    /// A tap at `now`: the first asks, the second clears.
+    fn tapped(self, now: f64) -> (Self, bool) {
+        match self.at(now) {
+            Clearing::Offered => (Clearing::Asked { since: now }, false),
+            Clearing::Asked { .. } => (Clearing::Offered, true),
+        }
+    }
 }
 
 /// What the reader asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CartAction {
     Remove(String),
+    /// Everything out, asked for twice ([`CartClear`]).
+    Clear,
     /// The action: buy, or try again after a failure.
     Go,
     Close,
@@ -135,6 +182,23 @@ const LIST_PAD: f32 = 4.0;
 /// Between the rows' panel and the totals.
 const SECTION_GAP: f32 = 12.0;
 const STAGE_H: f32 = 30.0;
+/// Each line of the stage's words after the first, and the most it runs to.
+const STAGE_LINE: f32 = 18.0;
+const STAGE_LINES: usize = 3;
+/// Room the spinner takes before a working step's words.
+const SPINNER_INDENT: f32 = 22.0;
+
+/// What the stage line is saying, which is how it is inked.
+#[derive(Clone, Copy)]
+enum StageInk {
+    Working,
+    Failed,
+    Done,
+    Blocked,
+}
+/// How far in from the header's right edge the clear button ends: clear of
+/// the cross.
+const CLEAR_FROM_RIGHT: f32 = 48.0;
 /// A remove button's hit area: a thumb, not a pixel.
 const REMOVE_HIT: f32 = 40.0;
 /// Screen the card leaves uncovered: more than the sheet chrome's own clamp
@@ -146,6 +210,7 @@ const SCREEN_MARGIN: f32 = 72.0;
 pub struct Cart {
     sheet: SheetState,
     scroll: Scroll,
+    clearing: Clearing,
 }
 
 impl Cart {
@@ -159,6 +224,7 @@ impl Cart {
 
     pub fn close(&mut self) {
         self.sheet.close();
+        self.clearing = Clearing::Offered;
     }
 
     /// Open, already all the way: for a capture of it.
@@ -213,7 +279,33 @@ impl Cart {
             })
             .collect();
         let totals_h = well_height(p, &totals);
-        let fixed = fixed_height(form, area, vm, totals_h);
+        // Where buying stands, or why it cannot start: wrapped, since a failure's
+        // reason is the one thing here that must be read whole.
+        let stage_line = match (&vm.stage, &vm.blocker) {
+            (CartStage::Working { step }, _) => Some((step.as_str(), StageInk::Working)),
+            (CartStage::Failed { message }, _) => Some((message.as_str(), StageInk::Failed)),
+            (CartStage::Done { message }, _) => Some((message.as_str(), StageInk::Done)),
+            (CartStage::Editing, Some(blocker)) => Some((blocker.as_str(), StageInk::Blocked)),
+            (CartStage::Editing, None) => None,
+        };
+        let stage_lines = stage_line.map(|(text, ink)| {
+            let indent = match ink {
+                StageInk::Working => SPINNER_INDENT,
+                _ => 0.0,
+            };
+            let width = sheet_content_width(form, area) - indent;
+            let mut lines = p.wrap(text, p.size(TextSize::Sm), width);
+            if lines.len() > STAGE_LINES {
+                // The last line shown carries the rest, cut with an ellipsis.
+                let rest = lines.split_off(STAGE_LINES - 1).join(" ");
+                lines.push(p.fit(&rest, p.size(TextSize::Sm), width));
+            }
+            (lines, ink)
+        });
+        let stage_extra = stage_lines.as_ref().map_or(0.0, |(lines, _)| {
+            lines.len().saturating_sub(1) as f32 * STAGE_LINE
+        });
+        let fixed = fixed_height(form, area, vm, totals_h) + stage_extra;
         let wanted = vm.rows.len().max(1) as f32 * ROW_H;
         // A desk's card is clamped to the screen less its margins (and a
         // phone's sheet keeps a strip of page above it), so the list is sized
@@ -242,6 +334,38 @@ impl Cart {
             if chip.right() < card.header.right() - 40.0 {
                 fill_rounded(chip, 11.0, with_alpha(t.accent, 0.18 * a));
                 p.mono_centred(&count, chip, xs, with_alpha(t.accent, a));
+            }
+            // Clear all, left of the cross, while the rows can still be taken out.
+            if let Some(clear) = vm.clear.as_ref().filter(|_| !working) {
+                let now = p.time();
+                self.clearing = self.clearing.at(now);
+                let asked = matches!(self.clearing, Clearing::Asked { .. });
+                let words = if asked { &clear.confirm } else { &clear.offer };
+                let w = p.measure(words, xs).width + 20.0;
+                let r = Rect::new(
+                    card.header.right() - CLEAR_FROM_RIGHT - w,
+                    card.header.center().y - 13.0,
+                    w,
+                    26.0,
+                );
+                if r.x > chip.right() + 8.0 {
+                    let hit = p.interact(r, card.live);
+                    let (ground, ink) = match (asked, hit.hover) {
+                        (true, _) => (with_alpha(t.error, 0.9 * a), t.bg_primary),
+                        (false, true) => (with_alpha(t.bg_highlight, a), t.text_primary),
+                        (false, false) => (Color::new(0.0, 0.0, 0.0, 0.0), t.text_secondary),
+                    };
+                    fill_rounded(r, 13.0, ground);
+                    stroke_rounded(r, 13.0, 1.0, with_alpha(t.border, a));
+                    p.text_centred(words, r, xs, with_alpha(ink, a));
+                    if hit.clicked {
+                        let (next, cleared) = self.clearing.tapped(now);
+                        self.clearing = next;
+                        if cleared {
+                            action = Some(CartAction::Clear);
+                        }
+                    }
+                }
             }
         }
 
@@ -298,35 +422,30 @@ impl Cart {
             y += totals_h;
         }
 
-        // Where buying stands, or why it cannot start.
-        let stage_line = match (&vm.stage, &vm.blocker) {
-            (CartStage::Working { step }, _) => Some((step.as_str(), t.text_secondary, true)),
-            (CartStage::Failed { message }, _) => Some((message.as_str(), t.error, false)),
-            (CartStage::Done { message }, _) => Some((message.as_str(), t.success, false)),
-            (CartStage::Editing, Some(blocker)) => Some((blocker.as_str(), t.text_muted, false)),
-            (CartStage::Editing, None) => None,
-        };
-        if let Some((text, color, spinning)) = stage_line {
+        if let Some((lines, ink)) = &stage_lines {
             let r = Rect::new(c.x, y + 8.0, c.w, STAGE_H - 4.0);
             let xs = p.size(TextSize::Sm);
             let mut text_r = r;
-            if spinning {
+            let color = match ink {
+                StageInk::Working => t.text_secondary,
+                StageInk::Failed => t.error,
+                StageInk::Done => t.success,
+                StageInk::Blocked => t.text_muted,
+            };
+            if matches!(ink, StageInk::Working) {
                 spinner(
                     vec2(r.x + 8.0, r.center().y),
                     6.0,
                     p.time() as f32,
                     with_alpha(t.accent, a),
                 );
-                text_r.x += 22.0;
-                text_r.w -= 22.0;
+                text_r.x += SPINNER_INDENT;
+                text_r.w -= SPINNER_INDENT;
             }
-            p.text_in(
-                &p.fit(text, xs, text_r.w),
-                text_r,
-                xs,
-                with_alpha(color, a),
-                Align::Start,
-            );
+            for (i, line) in lines.iter().enumerate() {
+                let line_r = Rect::new(text_r.x, text_r.y + i as f32 * STAGE_LINE, text_r.w, r.h);
+                p.text_in(line, line_r, xs, with_alpha(color, a), Align::Start);
+            }
         }
 
         // The action, across the footer. The cross and the scrim close it.
@@ -560,7 +679,20 @@ mod tests {
             action: "Buy".into(),
             blocker: None,
             empty: "Nothing yet".into(),
+            clear: None,
         }
+    }
+
+    #[test]
+    fn clearing_takes_a_second_tap_in_time() {
+        let (asked, cleared) = Clearing::Offered.tapped(10.0);
+        assert_eq!(asked, Clearing::Asked { since: 10.0 });
+        assert!(!cleared);
+        // Answered in time, it clears and is offered again.
+        assert_eq!(asked.tapped(11.0), (Clearing::Offered, true));
+        // Left too long, the ask lapses and a tap only asks again.
+        assert_eq!(asked.at(10.0 + CLEAR_CONFIRM_SECS + 0.1), Clearing::Offered);
+        assert_eq!(asked.tapped(20.0), (Clearing::Asked { since: 20.0 }, false));
     }
 
     /// The stage line takes room only when it has something to say.

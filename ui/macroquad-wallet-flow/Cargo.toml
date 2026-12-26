@@ -18,6 +18,9 @@ wallet-miniquad = { workspace = true }
 # EIP-155 chain names for the EVM account's network line, from the one place
 # they are verified rather than from memory. Pure (serde only).
 chains = { workspace = true }
+# The prepared call `call::CallDriver` carries out, and the typed request,
+# hash and receipt it moves through the bridge. Pure, no wasm-bindgen.
+evm-core = { workspace = true }
 # Only for the remembered provider: `platform_storage_*` is the miniquad
 # runtime's `localStorage` surface. Native builds stub it out.
 miniquad-platform = { workspace = true }

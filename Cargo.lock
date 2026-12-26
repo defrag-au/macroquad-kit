@@ -41,6 +41,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -60,7 +66,7 @@ dependencies = [
 [[package]]
 name = "arcade-core"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "serde",
 ]
@@ -82,7 +88,7 @@ dependencies = [
 [[package]]
 name = "arcade-room"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 
 [[package]]
 name = "arcade-room-quad"
@@ -92,6 +98,12 @@ dependencies = [
  "miniquad-platform",
  "quad-net",
 ]
+
+[[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "audir-sles"
@@ -202,7 +214,7 @@ dependencies = [
 [[package]]
 name = "cardano-assets"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "hex",
  "indexmap",
@@ -219,6 +231,16 @@ checksum = "4ff2a8126fff0f8c839080d619675a585e61720bb12d2baceae45769fd66f155"
 dependencies = [
  "find-msvc-tools",
  "shlex",
+]
+
+[[package]]
+name = "cel-miniquad"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kit-mesh",
+ "kit-parts",
+ "macroquad",
 ]
 
 [[package]]
@@ -242,7 +264,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 [[package]]
 name = "chain-heartbeat"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "blake2",
  "hex",
@@ -256,7 +278,7 @@ dependencies = [
 [[package]]
 name = "chains"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "serde",
 ]
@@ -264,7 +286,7 @@ dependencies = [
 [[package]]
 name = "cnft-holdings"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "cardano-assets",
  "hex",
@@ -389,7 +411,7 @@ dependencies = [
 [[package]]
 name = "discord-auth"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "sapp-jsutils",
  "serde",
@@ -400,7 +422,7 @@ dependencies = [
 [[package]]
 name = "discord-miniquad"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "sapp-jsutils",
  "serde",
@@ -419,6 +441,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "downcast-rs"
+version = "2.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
+
+[[package]]
+name = "either"
+version = "1.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "ena"
+version = "0.14.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "env_filter"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -433,6 +476,15 @@ name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+
+[[package]]
+name = "evm-core"
+version = "0.1.0"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
+dependencies = [
+ "serde",
+ "sha3",
+]
 
 [[package]]
 name = "fdeflate"
@@ -494,6 +546,12 @@ name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fontdue"
@@ -735,6 +793,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f70749695b063ecbf6b62949ccccde2e733ec3ecbbd71d467dca4e5c6c97cca0"
 
 [[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+dependencies = [
+ "approx",
+ "libm",
+]
+
+[[package]]
+name = "glamx"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d74079318e3a077bd3d15faa90fde24fa37bb9f157f92f853e6019a15fd413"
+dependencies = [
+ "approx",
+ "glam 0.33.12",
+ "num-traits",
+ "simba 0.10.2",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -746,6 +826,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hash32"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -753,7 +842,18 @@ checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
  "allocator-api2",
  "equivalent",
- "foldhash",
+ "foldhash 0.1.5",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash 0.2.0",
 ]
 
 [[package]]
@@ -761,6 +861,19 @@ name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+dependencies = [
+ "foldhash 0.2.0",
+]
+
+[[package]]
+name = "heapless"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
+dependencies = [
+ "hash32",
+ "stable_deref_trait",
+]
 
 [[package]]
 name = "hex"
@@ -927,7 +1040,7 @@ dependencies = [
 [[package]]
 name = "image-core"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 
 [[package]]
 name = "image-miniquad"
@@ -1035,6 +1148,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keccak"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+dependencies = [
+ "cpufeatures",
+]
+
+[[package]]
 name = "kernel32-sys"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1042,6 +1164,46 @@ checksum = "7507624b29483431c0ba2d82aece8ca6cdba9382bff4ddd0f7490560c056098d"
 dependencies = [
  "winapi 0.2.8",
  "winapi-build",
+]
+
+[[package]]
+name = "kit-mesh"
+version = "0.1.0"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
+dependencies = [
+ "libm",
+]
+
+[[package]]
+name = "kit-parts"
+version = "0.1.0"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
+dependencies = [
+ "kit-mesh",
+ "libm",
+ "serde",
+]
+
+[[package]]
+name = "kit-reel"
+version = "0.1.0"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
+dependencies = [
+ "kit-parts",
+ "kit-rig",
+ "libm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kit-rig"
+version = "0.1.0"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
+dependencies = [
+ "kit-parts",
+ "libm",
+ "parry3d",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1203,6 +1365,7 @@ version = "0.1.0"
 dependencies = [
  "macroquad",
  "sapp-jsutils",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -1219,6 +1382,7 @@ name = "macroquad-wallet-flow"
 version = "0.1.0"
 dependencies = [
  "chains",
+ "evm-core",
  "macroquad",
  "macroquad-gamekit",
  "macroquad-widgets",
@@ -1331,7 +1495,7 @@ dependencies = [
 [[package]]
 name = "miniquad-platform"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "getrandom",
  "sapp-jsutils",
@@ -1463,7 +1627,7 @@ dependencies = [
  "num-complex",
  "num-rational",
  "num-traits",
- "simba",
+ "simba 0.9.1",
  "typenum",
 ]
 
@@ -1542,6 +1706,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "num-derive"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4e98dc3b890f6c23a0f9d3d491a2823d0dea0fa656302a13dd225fa924112a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "num-integer"
 version = "0.1.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1568,6 +1743,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+ "libm",
 ]
 
 [[package]]
@@ -1595,9 +1771,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "ordered-float"
+version = "5.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "ownership-client"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "serde",
  "serde_json",
@@ -1646,6 +1831,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "parry3d"
+version = "0.31.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b626edc0b497dba4bdf6e1e0797895294ed9f61dac2bd28cb5d34d37ad2ca7e"
+dependencies = [
+ "approx",
+ "arrayvec",
+ "bitflags 2.13.2",
+ "downcast-rs",
+ "either",
+ "ena",
+ "foldhash 0.2.0",
+ "glamx",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "log",
+ "num-derive",
+ "num-traits",
+ "ordered-float",
+ "rstar",
+ "simba 0.10.2",
+ "slab",
+ "smallvec 1.16.5",
+ "spade",
+ "static_assertions",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1666,13 +1880,13 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "perf-probe"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -1861,6 +2075,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "reel-miniquad"
+version = "0.1.0"
+dependencies = [
+ "cel-miniquad",
+ "kit-parts",
+ "kit-reel",
+ "kit-rig",
+ "macroquad",
+]
+
+[[package]]
 name = "regex"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1920,6 +2145,23 @@ checksum = "72f81bee8c8ef9b577d1681a70ebbc962c232461e397b22c208c43c04b67a155"
 dependencies = [
  "rmp",
  "serde",
+]
+
+[[package]]
+name = "robust"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
+
+[[package]]
+name = "rstar"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90e7279515baf3838062fa9c495a408bc2f3abbf9cd2ac8c2d4108b90fa29b89"
+dependencies = [
+ "heapless",
+ "num-traits",
+ "smallvec 1.16.5",
 ]
 
 [[package]]
@@ -1992,7 +2234,7 @@ dependencies = [
 [[package]]
 name = "scenegraph"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "fdsm",
  "fdsm-ttf-parser",
@@ -2006,7 +2248,7 @@ dependencies = [
 [[package]]
 name = "scenegraph-mq"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "macroquad",
  "scenegraph",
@@ -2015,7 +2257,7 @@ dependencies = [
 [[package]]
 name = "sceneinput"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "scenegraph",
  "thiserror 2.0.21",
@@ -2023,9 +2265,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -2033,18 +2275,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2053,9 +2295,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -2120,6 +2362,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha3"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
+dependencies = [
+ "digest",
+ "keccak",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2135,7 +2387,20 @@ dependencies = [
  "num-complex",
  "num-traits",
  "paste",
- "wide",
+ "wide 0.7.33",
+]
+
+[[package]]
+name = "simba"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1a7200d82ff1c7b4235efd12f11e2537a402c91cf83a5cb97ce80eef787fde7"
+dependencies = [
+ "approx",
+ "libm",
+ "num-complex",
+ "num-traits",
+ "wide 1.8.0",
 ]
 
 [[package]]
@@ -2166,6 +2431,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 
 [[package]]
+name = "spade"
+version = "2.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9699399fd9349b00b184f5635b074f9ec93afffef30c853f8c875b32c0f8c7fa"
+dependencies = [
+ "hashbrown 0.16.1",
+ "num-traits",
+ "robust",
+ "smallvec 1.16.5",
+]
+
+[[package]]
 name = "sprite-view"
 version = "0.1.0"
 dependencies = [
@@ -2178,6 +2455,12 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "static_assertions"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "statig"
@@ -2378,7 +2661,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "ui-flow"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "miniquad",
  "profiling",
@@ -2394,7 +2677,7 @@ dependencies = [
 [[package]]
 name = "ui-flow-protocol"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "rmp-serde",
  "serde",
@@ -2405,7 +2688,7 @@ dependencies = [
 [[package]]
 name = "ui-theme"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "macroquad",
 ]
@@ -2430,6 +2713,12 @@ checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
 dependencies = [
  "tinyvec",
 ]
+
+[[package]]
+name = "unicode-segmentation"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
 name = "untrusted"
@@ -2516,7 +2805,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "wallet-link"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "serde",
 ]
@@ -2524,7 +2813,7 @@ dependencies = [
 [[package]]
 name = "wallet-link-flow"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "chains",
  "serde",
@@ -2536,8 +2825,10 @@ dependencies = [
 [[package]]
 name = "wallet-miniquad"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
+ "chains",
+ "evm-core",
  "miniquad-platform",
  "pallas-addresses",
  "pallas-codec",
@@ -2599,7 +2890,7 @@ dependencies = [
 [[package]]
 name = "wasm_safe_serde"
 version = "0.1.0"
-source = "git+https://github.com/defrag-au/shared-crates?rev=f481c13a3fdd156d11f1aee15724747cf1643193#f481c13a3fdd156d11f1aee15724747cf1643193"
+source = "git+https://github.com/defrag-au/shared-crates?rev=86bfe3cb0a8cc9bcd0a14de5289e501b903e0526#86bfe3cb0a8cc9bcd0a14de5289e501b903e0526"
 dependencies = [
  "serde",
  "serde_json",
@@ -2641,6 +2932,15 @@ checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
 dependencies = [
  "bytemuck",
  "safe_arch",
+]
+
+[[package]]
+name = "wide"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]

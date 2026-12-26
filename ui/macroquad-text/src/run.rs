@@ -3,6 +3,7 @@
 
 use macroquad::prelude::*;
 
+use crate::emoji::{self, Piece};
 use crate::gate::admits;
 use crate::measure::{Measure, MeasureAt};
 use crate::raster::{atlas_size, draw_raster};
@@ -71,23 +72,49 @@ pub(crate) fn paint(
         color: fade(color),
         ..Default::default()
     };
-    crate::crisp::with_contrast(|| {
+    let glyphs = |text: &str, x: f32| {
         if let Some(sh) = style.shadow {
             let off = sh.offset * scale;
-            draw_text_ex(text, at.x + off.x, at.y + off.y, params(sh.color));
+            draw_text_ex(text, x + off.x, at.y + off.y, params(sh.color));
         }
         if let Some(o) = style.outline {
             for (dx, dy) in OUTLINE_DIRS {
                 draw_text_ex(
                     text,
-                    at.x + dx * o.width * scale,
+                    x + dx * o.width * scale,
                     at.y + dy * o.width * scale,
                     params(o.color),
                 );
             }
         }
-        draw_text_ex(text, at.x, at.y, params(style.color));
-    });
+        draw_text_ex(text, x, at.y, params(style.color));
+    };
+    if emoji::has_emoji(text) {
+        // Text pieces through the font, each emoji as its picture after them:
+        // outside the contrast material, which would bend a picture's alpha.
+        let m = MeasureAt(k);
+        let mut x = at.x;
+        let mut pictures = Vec::new();
+        crate::crisp::with_contrast(|| {
+            for piece in emoji::pieces(text) {
+                match piece {
+                    Piece::Text(t) => {
+                        glyphs(t, x);
+                        x += m.width(t, style) * scale;
+                    }
+                    Piece::Emoji(e) => {
+                        pictures.push((e, x));
+                        x += emoji::advance(style.size) * scale;
+                    }
+                }
+            }
+        });
+        for (e, x) in pictures {
+            emoji::draw(e, style.size * scale, vec2(x, at.y), k, style.color, alpha);
+        }
+    } else {
+        crate::crisp::with_contrast(|| glyphs(text, at.x));
+    }
     if report::on() {
         // At the draw raster: the box of what was drawn, and no second set of
         // glyphs cached mid-frame to get it.

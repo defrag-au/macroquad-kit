@@ -69,7 +69,8 @@ pub use card::{CardData, CardFx, CardLayout, CardPainter, CardPalette, draw_stat
 pub use collection::{BrowseLoader, CollectionsLoader};
 pub use holdings::HoldingsLoader;
 pub use rarity::{
-    Standing, curated_frame, curated_name, curated_tag, rank_mark, showcase_mark, showcase_phase,
+    Standing, curated_frame, curated_name, curated_tag, rank_badge, rank_badge_width, rank_mark,
+    showcase_mark, showcase_phase,
 };
 pub use tile::{ArtTile, TileStyle};
 

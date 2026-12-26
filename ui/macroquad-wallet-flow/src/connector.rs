@@ -56,6 +56,7 @@ use std::any::Any;
 
 use macroquad::prelude::Rect;
 use macroquad_gamekit::wallet_connection::Connection;
+use macroquad_gamekit::wallet_dock::DockAction;
 use macroquad_gamekit::wallet_modal::{
     Account, ChainFamily, ChainOption, ProofWords, SignInPhase, WalletModal, WalletModalAction,
     WalletModalVm, wallet_button,
@@ -184,6 +185,14 @@ impl WalletConnector {
     pub fn intro(mut self, intro: impl Into<String>) -> Self {
         self.vm.intro = Some(intro.into());
         self
+    }
+
+    /// [`Self::title`] and [`Self::intro`] on a connector already in use: one
+    /// connector serving several parts of an app says why each of them is
+    /// asking, before it opens the modal.
+    pub fn set_words(&mut self, title: impl Into<String>, intro: impl Into<String>) {
+        self.vm.title = title.into();
+        self.vm.intro = Some(intro.into());
     }
 
     /// What the modal calls the site's proof step: signing in unless the site
@@ -322,6 +331,19 @@ impl WalletConnector {
     pub fn choose_wallet(&mut self, key: impl Into<String>) {
         if let Some(action) = self.modal.choose_wallet(key) {
             self.apply(&action);
+        }
+    }
+
+    /// Act on what a `WalletDockMenu` reported: open the modal on the chain,
+    /// ask a wallet that failed again (the modal following it), or copy.
+    pub fn dock(&mut self, action: DockAction) {
+        match action {
+            DockAction::Open(family) => self.open_on(family),
+            DockAction::Retry { family, wallet } => {
+                self.open_on(family);
+                self.choose_wallet(wallet);
+            }
+            DockAction::Copy(text) => self.apply(&WalletModalAction::Copy(text)),
         }
     }
 
@@ -538,6 +560,26 @@ mod tests {
         assert_eq!(
             wallets.vm().chain(ChainFamily::Cardano).unwrap().sign_in,
             SignInPhase::NotNeeded
+        );
+    }
+
+    /// The dock's "Try again" asks the wallet that failed, with the modal up
+    /// to show what it says.
+    #[test]
+    fn a_dock_retry_asks_the_wallet_again_with_the_modal_open() {
+        let mut wallets = two_chains();
+        wallets.dock(DockAction::Retry {
+            family: ChainFamily::Evm,
+            wallet: "w".into(),
+        });
+        wallets.poll();
+        assert!(wallets.is_visible());
+        assert_eq!(
+            wallets
+                .vm()
+                .chain(ChainFamily::Evm)
+                .map(|c| c.phase.clone()),
+            Some(ChainPhase::Connecting { wallet: "w".into() })
         );
     }
 

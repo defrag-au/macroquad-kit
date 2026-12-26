@@ -82,6 +82,7 @@ pub mod profile;
 pub mod reel;
 pub mod sequence;
 pub mod shape;
+pub mod spring;
 pub mod sprite;
 pub mod sprite_file;
 pub mod starfield;
@@ -96,6 +97,7 @@ pub mod video;
 pub mod viewer;
 pub mod wall;
 pub mod wallet_connection;
+pub mod wallet_dock;
 pub mod wallet_modal;
 pub mod web;
 
@@ -132,6 +134,7 @@ pub use shape::{
     Corners, Finish, RoundedArt, cover_source, fill_corners, fill_rounded, fill_texture_rounded,
     stroke_rounded,
 };
+pub use spring::{Feel, Spring, Springy};
 pub use sprite::{Pose, Sprite, draw_order, topmost};
 pub use sprite_file::{SpriteFile, SpriteFileError};
 pub use starfield::{Star, Starfield};
@@ -148,6 +151,7 @@ pub use thumbs::{Finger, StickShown, ThumbFrame, Thumbs};
 pub use tween::{Animated, Lerp};
 pub use wall::{Wall, WallStyle};
 pub use wallet_connection::{Connection, ConnectionEvent};
+pub use wallet_dock::{DockAction, DockForm, DockName, WalletDock, WalletDockMenu};
 pub use wallet_modal::{
     Account, AccountDetail, ChainOption, ChainPhase, DetailKind, ProofWords, SignInPhase, Support,
     WalletModal, WalletModalAction, WalletModalVm, WalletOption, chain_mark, chain_tint,

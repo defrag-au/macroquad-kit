@@ -211,6 +211,14 @@ impl ArtGrid {
         self.scroll.set(0.0);
     }
 
+    /// Walk the grid by `delta` points, as something dragged to its edge does. Clamped
+    /// by the next [`ArtGrid::update`]; nothing for no movement, so a coast is not stopped.
+    pub fn nudge(&mut self, delta: f32) {
+        if delta != 0.0 {
+            self.scroll.nudge(delta);
+        }
+    }
+
     /// Advance a frame: lay the grid out across `area` and move it with
     /// `input`. Behind a sheet, pass `ScrollInput::none()`.
     pub fn update(

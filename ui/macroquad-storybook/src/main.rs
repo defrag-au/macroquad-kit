@@ -18,6 +18,7 @@ mod gamekit_stories;
 mod indicator_stories;
 mod jobs_stories;
 mod light_stories;
+mod motion_stories;
 mod page_stories;
 mod route_stories;
 mod text_stories;
@@ -47,12 +48,13 @@ use macroquad_widgets::{
     order_fulfilment, quantity_stepper, segmented, segmented_pills, squad_picker, stroke_rounded,
     theme, wallet_connect, wallet_list,
 };
+use motion_stories::MotionStory;
 use page_stories::{PageStory, PageView};
 use route_stories::RouteStory;
 use text_stories::{TextStory, TextView, Width};
 use trading_stories::{TradingStory, TradingView};
 use ui_theme::{TextSize, Token};
-use wallet_modal_stories::{ModalView, Preset, WalletModalStory};
+use wallet_modal_stories::{DockPreset, ModalView, Preset, WalletModalStory};
 
 const SIDEBAR_W: f32 = 210.0;
 /// Where a story begins, left of the sidebar.
@@ -188,6 +190,8 @@ enum Body {
     Chart(Box<ChartStory>),
     /// The app shell's light: backdrop, shadow, glow and sheen.
     Light(Box<LightStory>),
+    /// A spring beside an ease, both sent somewhere new mid-move.
+    Motion(Box<MotionStory>),
     /// The shape library's own specimen sheet.
     Shapes,
 }
@@ -251,6 +255,7 @@ enum Kind {
     Indicator,
     Chart,
     Light,
+    Motion,
     Shapes,
 }
 
@@ -408,6 +413,7 @@ impl Story {
             Body::Indicator(_) => Kind::Indicator,
             Body::Chart(_) => Kind::Chart,
             Body::Light(_) => Kind::Light,
+            Body::Motion(_) => Kind::Motion,
             Body::Shapes => Kind::Shapes,
         }
     }
@@ -458,6 +464,10 @@ impl Story {
             },
             Kind::Light => match &self.body {
                 Body::Light(story) => story.canvas(),
+                _ => vec2(390.0, 844.0),
+            },
+            Kind::Motion => match &self.body {
+                Body::Motion(story) => story.canvas(),
                 _ => vec2(390.0, 844.0),
             },
             // Not in the golden corpus yet; a phone page is the safe default.
@@ -548,6 +558,15 @@ impl Story {
             category: "app light",
             name,
             body: Body::Light(Box::new(LightStory::new(width))),
+        }
+    }
+
+    /// Its own category rather than "gamekit", for the reason `chart` gives.
+    fn motion(name: &'static str, width: Width) -> Self {
+        Self {
+            category: "motion",
+            name,
+            body: Body::Motion(Box::new(MotionStory::new(width))),
         }
     }
 
@@ -850,6 +869,25 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         phone("phone · real wallets", ModalView::Real),
         modal("walkthrough", ModalView::Walkthrough),
         modal("button · states", ModalView::Buttons),
+        // Every chain's wallet in one pill, and the menu under it.
+        modal("dock · states", ModalView::DockStates),
+        modal(
+            "dock · two wallets",
+            ModalView::Dock(DockPreset::TwoConnected),
+        ),
+        modal(
+            "dock · wrong network",
+            ModalView::Dock(DockPreset::WrongNetwork),
+        ),
+        modal("dock · nothing", ModalView::Dock(DockPreset::Nothing)),
+        phone(
+            "phone · dock · two wallets",
+            ModalView::Dock(DockPreset::TwoConnected),
+        ),
+        phone(
+            "phone · dock · wrong network",
+            ModalView::Dock(DockPreset::WrongNetwork),
+        ),
         modal("chains", ModalView::Step(Preset::Chains)),
         modal("wallets", ModalView::Step(Preset::Wallets)),
         modal("no wallets", ModalView::Step(Preset::NoWallets)),
@@ -1273,10 +1311,14 @@ fn stories(sample_icon: Option<Texture2D>) -> Vec<Story> {
         Story::indicator("indicator · desk", IndicatorView::Chips, Width::Desk),
         Story::indicator("popover · phone", IndicatorView::Popover, Width::Phone),
         Story::indicator("popover · desk", IndicatorView::Popover, Width::Desk),
+        Story::indicator("steps · phone", IndicatorView::Steps, Width::Phone),
+        Story::indicator("steps · desk", IndicatorView::Steps, Width::Desk),
         Story::chart("trend chart · phone", Width::Phone),
         Story::chart("trend chart · desk", Width::Desk),
         Story::light("light · phone", Width::Phone),
         Story::light("light · desk", Width::Desk),
+        Story::motion("spring · phone", Width::Phone),
+        Story::motion("spring · desk", Width::Desk),
     ]);
     stories
 }
@@ -1745,6 +1787,7 @@ impl Storybook {
                 | Kind::Cart
                 | Kind::Jobs
                 | Kind::Light
+                | Kind::Motion
                 | Kind::App => format!(
                     "arrows / click to switch  ·  t = theme: {}  ·  p pause · . step · s slow  ·  {}",
                     p.theme.name,
@@ -1903,6 +1946,11 @@ impl Storybook {
                 let light = self.light.get_or_insert_with(AppLight::new);
                 if let Body::Light(story) = &self.stories[sel].body {
                     story.draw(p, Rect::new(x0, y, avail_w, avail_h), light);
+                }
+            }
+            Kind::Motion => {
+                if let Body::Motion(story) = &self.stories[sel].body {
+                    story.draw(p, Rect::new(x0, y, avail_w, avail_h));
                 }
             }
             Kind::Shapes => draw_shapes(p, Rect::new(x0, y, avail_w, avail_h)),

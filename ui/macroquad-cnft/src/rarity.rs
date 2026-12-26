@@ -17,6 +17,12 @@
 //!   would otherwise all read the same), and the light face fading to muted
 //!   below it. A `1/1` mark beside it for an asset carrying a trait no other
 //!   asset has.
+//! - **[`rank_badge`]**, on the art's top corner, only in the top tenth: for
+//!   grail spotting on a grid of listings, where the caption's rank is too
+//!   small to scan for. A dark pill with a gem and the same words as the
+//!   mark, the gem and words in gold; in the top 1% the pill itself is gold.
+//!   It is a price-tag-sized pill, not a plate, so it covers no more of the
+//!   art than the price does and moves nothing else.
 //! - **[`curated_frame`]**, only for an asset a collection's curator calls
 //!   out (Perps' Leaders, its Hidden Commanders): a brass frame, the name in
 //!   brass over the asset's in the caption ([`curated_name`]), and a slow
@@ -64,6 +70,11 @@ impl Standing<'_> {
         self.total > 0 && self.percent() <= 10.0
     }
 
+    /// In the top 1%: a grail.
+    pub fn grail(&self) -> bool {
+        self.total > 0 && self.percent() <= 1.0
+    }
+
     /// What the mark says: the rank in the top 1% and below the top tenth,
     /// `top N%` between.
     pub fn label(&self) -> String {
@@ -88,6 +99,8 @@ pub fn rank_mark(p: &Painter, caption: Rect, s: &Standing) -> f32 {
     let size = p.size(TextSize::Sm);
     let ink = mix(c.text_muted, c.text_primary, s.strength());
     let mut w = match s.notable() {
+        // Nothing ranked (a collection without traits): no rank to show.
+        _ if s.total == 0 => 0.0,
         true => {
             p.text_in(&label, caption, size, ink, Align::End);
             p.measure(&label, size).width
@@ -114,6 +127,53 @@ pub fn rank_mark(p: &Painter, caption: Rect, s: &Standing) -> f32 {
         w += mark_w + 6.0;
     }
     w
+}
+
+/// The height of a [`rank_badge`].
+pub const RANK_BADGE_H: f32 = 22.0;
+
+/// How wide a [`rank_badge`] for `s` is, or `None` when it has none: below
+/// the top tenth, or unranked.
+pub fn rank_badge_width(p: &Painter, s: &Standing) -> Option<f32> {
+    s.notable().then(|| {
+        let size = p.size(TextSize::Sm);
+        p.measure_mono(&s.label(), size).width + RANK_BADGE_H + 10.0
+    })
+}
+
+/// The rank on the art, for an asset in the top tenth: a pill whose right
+/// edge is at `top_right.x`, a gem then the mark's words ("#4", "top 6%").
+/// Gold on dark, or dark on gold in the top 1%. Returns its rect, or `None`
+/// (and draws nothing) below the top tenth.
+pub fn rank_badge(p: &Painter, top_right: Vec2, s: &Standing) -> Option<Rect> {
+    let c = p.theme.color;
+    let w = rank_badge_width(p, s)?;
+    let h = RANK_BADGE_H;
+    let r = Rect::new(top_right.x - w, top_right.y, w, h);
+    let (ground, ink) = match s.grail() {
+        true => (with_alpha(c.accent_yellow, 0.96), c.bg_primary),
+        false => (with_alpha(c.bg_primary, 0.86), c.accent_yellow),
+    };
+    fill_rounded(r, h * 0.5, ground);
+    stroke_rounded(r, h * 0.5, 1.0, with_alpha(c.accent_yellow, 0.7));
+    gem(vec2(r.x + h * 0.5 + 1.0, r.center().y), h * 0.28, ink);
+    let words = Rect::new(r.x + h, r.y, w - h - 4.0, h);
+    p.mono_in(&s.label(), words, p.size(TextSize::Sm), ink, Align::Center);
+    Some(r)
+}
+
+/// A cut gem at `c`, `half` across each way: a flat table over a point.
+fn gem(c: Vec2, half: f32, color: Color) {
+    let crown = c.y - half * 0.35;
+    let table = (
+        vec2(c.x - half * 0.5, c.y - half * 0.8),
+        vec2(c.x + half * 0.5, c.y - half * 0.8),
+    );
+    let girdle = (vec2(c.x - half, crown), vec2(c.x + half, crown));
+    let point = vec2(c.x, c.y + half);
+    draw_triangle(table.0, table.1, girdle.1, color);
+    draw_triangle(table.0, girdle.1, girdle.0, color);
+    draw_triangle(girdle.0, girdle.1, point, color);
 }
 
 /// A curated tier's frame round `card` (corners of `radius`): brass, with a
@@ -244,6 +304,13 @@ mod tests {
         assert_eq!(at(466).label(), "top 8%");
         assert_eq!(at(1657).label(), "#1657");
         assert!(at(600).notable() && !at(601).notable());
+    }
+
+    #[test]
+    fn a_grail_is_the_top_one_percent() {
+        assert!(at(1).grail() && at(60).grail());
+        assert!(!at(61).grail() && at(61).notable());
+        assert!(!Standing::default().grail());
     }
 
     #[test]

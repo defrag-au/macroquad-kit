@@ -11,12 +11,13 @@ brings what `macroquad-widgets` deliberately refuses — routes, a real text fie
 the phone's keyboard, a long clipped grid and a page that scrolls. Stories are in
 `macroquad-storybook` under "app shell". MACROQUAD only: no wasm-bindgen.
 
-19 modules.
+20 modules.
 
 | module | what it is |
 |---|---|
 | `app_bar` | `AppBar` — the bar across the top of every screen: a way back, where the reader is, and the screen's few actions |
 | `art_grid` | `ArtGrid` — a scrolling grid of any number of cards, of which only the rows in view are ever visited: a collection of ten thousand costs a frame what a dozen does |
+| `chain_action` | `ChainAction` — one line saying what just happened on a chain, with the hash that names it and a press that copies the hash whole |
 | `chips` | `Chip` — a small rounded toggle (a filter, a sort, a trait value), laid out in rows that wrap rather than scroll sideways |
 | `dropdown` | `Dropdown` — one choice from a list that is too long to lay out as chips: a compact trigger showing the current choice, and a menu that opens over the page under it, scrolls when it is long, and closes on a choice, a tap anywhere else or Escape |
 | `glyph` | `Glyph` — the app shell's icons, drawn with lines and shapes so they are crisp at any scale and need no icon font or asset |

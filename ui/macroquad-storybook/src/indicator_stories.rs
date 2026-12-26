@@ -8,8 +8,8 @@
 use macroquad::prelude::*;
 use macroquad_widgets::{
     Align, Disclosure, IndicatorAction, IndicatorFlow, IndicatorTone, IndicatorVm, Painter,
-    PopoverAction, PopoverSide, PopoverVm, TextSize, edge, indicator, indicator_extent,
-    indicator_rects, popover,
+    PopoverAction, PopoverSide, PopoverVm, StepsAt, TextSize, edge, indicator, indicator_extent,
+    indicator_rects, popover, step_list, step_list_extent, step_track,
 };
 
 use crate::text_stories::Width;
@@ -23,7 +23,21 @@ pub enum IndicatorView {
     /// Chips whose details open as popovers: under a row, beside a column at
     /// the left, and flipped beside a column at the right edge.
     Popover,
+    /// `steps`: the track and the list at the start, the middle and the end of
+    /// a sequence, and a column too narrow for its labels.
+    Steps,
 }
+
+/// A sequence for the steps story: short and long names, with and without
+/// descenders, so a label that sat off its mark's line would show.
+const STEPS: [&str; 6] = [
+    "Set up",
+    "Trait list locked",
+    "Minted",
+    "Fixes final",
+    "Commit ready to sign",
+    "Revealed",
+];
 
 /// One reading: a chip's face and the lines of its detail.
 struct Reading {
@@ -132,6 +146,7 @@ impl IndicatorStory {
         let open = match view {
             IndicatorView::Chips => [Open::Chip(2), Open::Nothing, Open::Nothing],
             IndicatorView::Popover => [Open::Chip(3), Open::Chip(1), Open::Chip(2)],
+            IndicatorView::Steps => [Open::Nothing; 3],
         };
         Self { view, width, open }
     }
@@ -142,6 +157,8 @@ impl IndicatorStory {
             (IndicatorView::Chips, Width::Desk) => 420.0,
             (IndicatorView::Popover, Width::Phone) => 844.0,
             (IndicatorView::Popover, Width::Desk) => 620.0,
+            (IndicatorView::Steps, Width::Phone) => 844.0,
+            (IndicatorView::Steps, Width::Desk) => 300.0,
         };
         vec2(self.width.points(), h)
     }
@@ -152,6 +169,29 @@ impl IndicatorStory {
         match self.view {
             IndicatorView::Chips => self.chips(p, area),
             IndicatorView::Popover => self.popovers(p, area),
+            IndicatorView::Steps => self.steps(p, area),
+        }
+    }
+
+    /// The same sequence at four positions: down the page on a phone, side by
+    /// side on a desk. The last is a column too narrow for its labels.
+    fn steps(&self, p: &Painter, area: Rect) {
+        let shown = [
+            ("the first step", StepsAt::Step(0), 240.0),
+            ("part way", StepsAt::Step(3), 240.0),
+            ("finished", StepsAt::Finished, 240.0),
+            ("a narrow column cuts a label", StepsAt::Step(4), 120.0),
+        ];
+        let block = 24.0 + 16.0 + step_list_extent(STEPS.len()) + 24.0;
+        let column = 260.0;
+        for (i, (title, at, w)) in shown.into_iter().enumerate() {
+            let (x, y) = match self.width {
+                Width::Phone => (area.x, area.y + i as f32 * block),
+                Width::Desk => (area.x + i as f32 * column, area.y),
+            };
+            heading(p, Rect::new(x, y, column, 0.0), y, title);
+            step_track(p, x, y + 24.0, w, STEPS.len(), at);
+            step_list(p, x, y + 24.0 + 16.0, w, &STEPS, at);
         }
     }
 

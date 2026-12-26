@@ -118,6 +118,10 @@
         span._v[key] = value;
         span.style[key] = value;
         stats.writes += 1;
+        // `font` is a shorthand: writing it resets line-height to `normal`. Forget the height
+        // written before, or a span whose face changes while its line height does not (a row
+        // going from bold to regular) keeps the browser's taller line and drops a few pixels.
+        if (key === 'font') delete span._v.lineHeight;
     }
 
     function makeSpan() {
@@ -395,11 +399,33 @@
         window.__frames = stats.frames;
     }
 
+    // One emoji (a grapheme cluster) drawn with the device's own emoji font into a px×px square,
+    // returned as RGBA for the app to keep as a texture. Used whether or not the DOM layer is on:
+    // the app's fonts have no emoji, and macroquad cannot draw a colour emoji font.
+    let emojiCanvas = null;
+    const EMOJI_FONTS = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+    function mqtext_emoji(cluster_js, px) {
+        const cluster = consume_js_object(cluster_js);
+        if (!emojiCanvas) emojiCanvas = document.createElement('canvas');
+        // Setting the size clears the canvas and resets the context's state.
+        emojiCanvas.width = px;
+        emojiCanvas.height = px;
+        const g = emojiCanvas.getContext('2d', { willReadFrequently: true });
+        if (!g) return js_object(new Uint8Array(0));
+        g.font = `${Math.round(px * 0.84)}px ${EMOJI_FONTS}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(cluster, px / 2, px * 0.54);
+        return js_object(new Uint8Array(g.getImageData(0, 0, px, px).data.buffer));
+    }
+
     register_plugin = function (importObject) {
         importObject.env.mqtext_enabled = mqtext_enabled;
         importObject.env.mqtext_font = mqtext_font;
         importObject.env.mqtext_frame = mqtext_frame;
+        importObject.env.mqtext_emoji = mqtext_emoji;
     };
 
-    miniquad_add_plugin({ register_plugin, version: 2, name: 'mqtext' });
+    // 3: mqtext_emoji.
+    miniquad_add_plugin({ register_plugin, version: 3, name: 'mqtext' });
 })();
