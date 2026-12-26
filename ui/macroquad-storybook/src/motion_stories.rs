@@ -11,6 +11,7 @@
 
 use macroquad::prelude::*;
 use macroquad_gamekit::{Animated, Ease, Feel, Spring};
+use macroquad_widgets::shape::{draw_circle, draw_circle_lines};
 use macroquad_widgets::theme::with_alpha;
 use macroquad_widgets::{Align, Painter, TextSize, fill_rounded};
 

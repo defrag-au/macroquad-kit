@@ -16,8 +16,7 @@ description = "A kit-parts model drawn live in macroquad as a Blender cel plate 
 [dependencies]
 anyhow = "1.0"
 # The model: a labelled mesh per part, and parts, placements, surface and ink
-# edges. From the shared-crates checkout beside this repo until both are
-# pushed; then the git pin and the [patch] block, as the pure core above is.
-kit-mesh = { path = "../../../shared-crates/graphics/kit-mesh" }
-kit-parts = { path = "../../../shared-crates/graphics/kit-parts" }
+# edges.
+kit-mesh = { workspace = true }
+kit-parts = { workspace = true }
 macroquad = "0.4"

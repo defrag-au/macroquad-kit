@@ -16,9 +16,8 @@ description = "A kit-reel film played live in macroquad on cel-miniquad: play, s
 [dependencies]
 # The camera a film's shot becomes.
 cel-miniquad = { path = "../cel-miniquad" }
-# The film and the rig it plays. From the shared-crates checkout beside this
-# repo until both are pushed, as cel-miniquad's own are.
-kit-parts = { path = "../../../shared-crates/graphics/kit-parts" }
-kit-reel = { path = "../../../shared-crates/graphics/kit-reel" }
-kit-rig = { path = "../../../shared-crates/graphics/kit-rig" }
+# The film and the rig it plays.
+kit-parts = { workspace = true }
+kit-reel = { workspace = true }
+kit-rig = { workspace = true }
 macroquad = "0.4"
